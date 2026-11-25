@@ -1,0 +1,31 @@
+server:
+  port: 8084
+spring:
+  application:
+    name: message-service
+  data:
+    mongodb:
+      uri: mongodb://localhost:27017/message_db
+eureka:
+  client:
+    service-url:
+      defaultZone: http://100.108.134.18:8761/eureka/
+  instance:
+    prefer-ip-address: true
+    ip-address: 100.81.22.94
+    instance-id: ${spring.application.name}:${server.port}
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,env,beans,mappings,loggers
+  endpoint:
+    health:
+      show-details: always
+  info:
+    env:
+      enabled: true
+info:
+  app:
+    name: message-service
+    description: Microservice Messagerie
