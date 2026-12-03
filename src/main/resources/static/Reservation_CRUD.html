@@ -1,0 +1,578 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Réservations – reservation-service</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@400;500;600;700&family=IBM+Plex+Sans:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{
+  --ink:#10222a;
+  --ink-soft:#4a5e66;
+  --paper:#f2f5f3;
+  --card:#ffffff;
+  --line:#d6ddd9;
+  --taxi:#f4b400;
+  --taxi-ink:#3a2a00;
+  --road:#0d6b6b;
+  --danger:#b3261e;
+  --wait:#9a6700;
+  --wait-bg:#fff2cc;
+  --ok-bg:#d8f0ec;
+  --ref-bg:#f9dedc;
+  --ann-bg:#e4e8e6;
+  --end-bg:#dde6f7;
+  --end:#1f4a9a;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --ink:#e8efec;
+    --ink-soft:#9db0a9;
+    --paper:#0f1a1e;
+    --card:#17262b;
+    --line:#2a3d43;
+    --taxi:#f4b400;
+    --taxi-ink:#2a1e00;
+    --road:#5fc4bd;
+    --danger:#ff8a80;
+    --wait:#ffd466;
+    --wait-bg:#3a3010;
+    --ok-bg:#12403f;
+    --ref-bg:#431f1c;
+    --ann-bg:#26343a;
+    --end-bg:#1c2d4d;
+    --end:#9bbcff;
+    color-scheme: dark;
+  }
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{
+  background:var(--paper);
+  color:var(--ink);
+  font-family:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  font-size:15px;
+  line-height:1.5;
+}
+h1,h2,h3,.display{font-family:"Familjen Grotesk","IBM Plex Sans",system-ui,sans-serif}
+button,input,select{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--taxi);outline-offset:2px}
+
+.shell{max-width:1180px;margin:0 auto;padding:28px 24px 64px}
+
+/* en-tête */
+.top{display:flex;flex-wrap:wrap;gap:20px;align-items:flex-end;justify-content:space-between;
+  padding-bottom:22px;border-bottom:3px solid var(--ink)}
+.top h1{margin:0;font-size:clamp(2rem,4vw,3rem);line-height:1;font-weight:700;letter-spacing:-.02em}
+.top p{margin:8px 0 0;color:var(--ink-soft);max-width:46ch}
+.conn{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end}
+.field{display:flex;flex-direction:column;gap:4px}
+.field label{font-size:.8rem;color:var(--ink-soft);font-weight:500}
+.field input,.field select{
+  background:var(--card);border:1.5px solid var(--line);border-radius:6px;
+  padding:8px 10px;min-width:0}
+.field input:focus,.field select:focus{border-color:var(--road)}
+#baseUrl{width:210px}
+#acteur{width:84px}
+.state{display:flex;align-items:center;gap:8px;font-size:.85rem;color:var(--ink-soft);padding:9px 0}
+.dot{width:10px;height:10px;border-radius:50%;background:var(--line)}
+.dot.on{background:#1fa36b}
+.dot.off{background:var(--danger)}
+
+/* barre d'outils */
+.bar{display:flex;flex-wrap:wrap;gap:14px;align-items:center;justify-content:space-between;margin:22px 0 14px}
+.tabs{display:flex;flex-wrap:wrap;gap:6px}
+.tab{
+  border:1.5px solid var(--line);background:var(--card);border-radius:999px;
+  padding:6px 14px;cursor:pointer;font-weight:500;display:flex;gap:8px;align-items:center}
+.tab span{font-size:.8rem;color:var(--ink-soft);font-weight:400}
+.tab[aria-pressed="true"]{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+.tab[aria-pressed="true"] span{color:inherit;opacity:.75}
+.tools{display:flex;gap:10px;flex-wrap:wrap}
+.search{width:240px;background:var(--card);border:1.5px solid var(--line);border-radius:6px;padding:9px 12px}
+.btn{
+  border:1.5px solid var(--ink);background:transparent;border-radius:6px;
+  padding:8px 14px;cursor:pointer;font-weight:600;white-space:nowrap}
+.btn:hover{background:var(--ink);color:var(--paper)}
+.btn.primary{background:var(--taxi);border-color:var(--taxi);color:var(--taxi-ink)}
+.btn.primary:hover{background:var(--ink);border-color:var(--ink);color:var(--paper)}
+.btn.small{padding:4px 10px;font-size:.82rem;border-width:1.2px}
+.btn.danger{border-color:var(--danger);color:var(--danger)}
+.btn.danger:hover{background:var(--danger);color:#fff}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+
+/* table */
+.table-wrap{background:var(--card);border:1.5px solid var(--line);border-radius:8px;overflow-x:auto}
+table{width:100%;border-collapse:collapse;min-width:860px}
+th{text-align:left;font-size:.8rem;font-weight:600;color:var(--ink-soft);
+  padding:12px 14px;border-bottom:1.5px solid var(--line);background:var(--paper)}
+td{padding:12px 14px;border-bottom:1px solid var(--line);vertical-align:middle}
+tr:last-child td{border-bottom:0}
+tbody tr{cursor:pointer}
+tbody tr:hover td{background:color-mix(in srgb,var(--taxi) 10%,transparent)}
+.num{font-variant-numeric:tabular-nums}
+.id{font-family:"Familjen Grotesk",sans-serif;font-weight:700}
+.money{font-weight:600}
+.chip{display:inline-block;padding:3px 10px;border-radius:4px;font-size:.8rem;font-weight:600}
+.s-EN_ATTENTE{background:var(--wait-bg);color:var(--wait)}
+.s-CONFIRMEE{background:var(--ok-bg);color:var(--road)}
+.s-REFUSEE{background:var(--ref-bg);color:var(--danger)}
+.s-ANNULEE{background:var(--ann-bg);color:var(--ink-soft)}
+.s-TERMINEE{background:var(--end-bg);color:var(--end)}
+.actions{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end}
+.empty{padding:48px 20px;text-align:center;color:var(--ink-soft)}
+.empty strong{display:block;color:var(--ink);font-size:1.1rem;margin-bottom:4px}
+.foot{margin-top:12px;color:var(--ink-soft);font-size:.85rem}
+
+/* détail */
+aside{
+  position:fixed;top:0;right:0;height:100%;width:min(420px,100%);
+  background:var(--card);border-left:3px solid var(--ink);
+  transform:translateX(100%);transition:transform .22s ease;z-index:20;
+  display:flex;flex-direction:column}
+aside.open{transform:none}
+aside header{padding:20px 22px;border-bottom:1.5px solid var(--line);display:flex;justify-content:space-between;gap:12px;align-items:flex-start}
+aside h2{margin:0;font-size:1.5rem}
+aside .body{padding:20px 22px;overflow-y:auto;flex:1}
+dl{display:grid;grid-template-columns:auto 1fr;gap:6px 16px;margin:0 0 22px}
+dt{color:var(--ink-soft)}
+dd{margin:0;font-weight:500}
+.hist{list-style:none;margin:0;padding:0;border-left:3px solid var(--line)}
+.hist li{padding:0 0 16px 16px;position:relative}
+.hist li::before{content:"";position:absolute;left:-8px;top:5px;width:13px;height:13px;border-radius:50%;background:var(--taxi);border:3px solid var(--card)}
+.hist small{display:block;color:var(--ink-soft)}
+.refund{background:var(--paper);border:1.5px dashed var(--line);border-radius:8px;padding:12px 14px;margin-bottom:22px}
+.scrim{position:fixed;inset:0;background:rgba(0,0,0,.35);opacity:0;pointer-events:none;transition:opacity .2s;z-index:10}
+.scrim.open{opacity:1;pointer-events:auto}
+h3{margin:0 0 10px;font-size:1.05rem}
+
+/* dialogues */
+dialog{
+  border:3px solid var(--ink);border-radius:10px;background:var(--card);color:var(--ink);
+  padding:0;width:min(440px,calc(100% - 32px))}
+dialog::backdrop{background:rgba(0,0,0,.45)}
+dialog form{padding:22px}
+dialog h2{margin:0 0 4px;font-size:1.4rem}
+dialog .hint{margin:0 0 16px;color:var(--ink-soft);font-size:.9rem}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+dialog .field{margin-bottom:12px}
+dialog .field input,dialog .field select{width:100%}
+dialog input:disabled{background:var(--paper);color:var(--ink-soft)}
+.total{display:flex;justify-content:space-between;align-items:baseline;
+  padding:12px 14px;background:var(--paper);border-radius:6px;margin:4px 0 16px}
+.total b{font-family:"Familjen Grotesk",sans-serif;font-size:1.4rem}
+.row-end{display:flex;justify-content:flex-end;gap:10px}
+.err{color:var(--danger);font-size:.9rem;min-height:1.3em;margin:0 0 8px}
+
+/* toast */
+#toast{
+  position:fixed;left:50%;bottom:24px;transform:translate(-50%,20px);
+  background:var(--ink);color:var(--paper);padding:11px 18px;border-radius:6px;
+  opacity:0;pointer-events:none;transition:.2s;z-index:50;max-width:calc(100% - 32px)}
+#toast.show{opacity:1;transform:translate(-50%,0)}
+#toast.bad{background:var(--danger);color:#fff}
+
+@media (prefers-reduced-motion: reduce){
+  aside,.scrim,#toast{transition:none}
+}
+@media (max-width:640px){
+  .shell{padding:20px 14px 48px}
+  #baseUrl{width:100%}
+  .conn{width:100%}
+  .search{width:100%}
+  .tools{width:100%}
+}
+</style>
+</head>
+<body>
+<div class="shell">
+
+  <div class="top">
+    <div>
+      <h1>Réservations</h1>
+      <p>Créez, consultez, modifiez et supprimez les réservations des passagers. Chaque changement de statut est enregistré dans l’historique.</p>
+    </div>
+    <div class="conn">
+      <div class="field">
+        <label for="baseUrl">Adresse du service</label>
+        <input id="baseUrl" value="http://localhost:8086" spellcheck="false">
+      </div>
+      <div class="field">
+        <label for="acteur">Acteur (id)</label>
+        <input id="acteur" type="number" min="1" value="2">
+      </div>
+      <div class="state" id="state"><span class="dot" id="dot"></span><span id="stateTxt">Connexion…</span></div>
+    </div>
+  </div>
+
+  <div class="bar">
+    <div class="tabs" id="tabs" role="group" aria-label="Filtrer par statut"></div>
+    <div class="tools">
+      <input class="search" id="q" type="search" placeholder="Id, trajet ou passager" aria-label="Rechercher">
+      <button class="btn primary" id="btnNew">Nouvelle réservation</button>
+    </div>
+  </div>
+
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Id</th><th>Trajet</th><th>Passager</th><th>Places</th>
+          <th>Prix unitaire</th><th>Total</th><th>Statut</th><th style="text-align:right">Actions</th>
+        </tr>
+      </thead>
+      <tbody id="rows"></tbody>
+    </table>
+    <div class="empty" id="empty" hidden></div>
+  </div>
+  <p class="foot" id="foot"></p>
+</div>
+
+<!-- panneau détail -->
+<div class="scrim" id="scrim"></div>
+<aside id="panel" aria-label="Détail de la réservation" aria-hidden="true">
+  <header>
+    <div>
+      <h2 id="pTitle">Réservation</h2>
+      <span class="chip" id="pChip"></span>
+    </div>
+    <button class="btn small" id="pClose">Fermer</button>
+  </header>
+  <div class="body" id="pBody"></div>
+</aside>
+
+<!-- création / modification -->
+<dialog id="dlgForm">
+  <form method="dialog" id="formRes" novalidate>
+    <h2 id="fTitle">Nouvelle réservation</h2>
+    <p class="hint" id="fHint">La réservation démarre au statut « en attente ».</p>
+    <div class="grid2">
+      <div class="field"><label for="fTrajet">Trajet (id)</label><input id="fTrajet" type="number" min="1" required></div>
+      <div class="field"><label for="fPassager">Passager (id)</label><input id="fPassager" type="number" min="1" required></div>
+      <div class="field"><label for="fPlaces">Nombre de places</label><input id="fPlaces" type="number" min="1" value="1" required></div>
+      <div class="field"><label for="fPrix">Prix unitaire (TND)</label><input id="fPrix" type="number" min="0" step="0.5" required></div>
+    </div>
+    <div class="total"><span>Montant total</span><b id="fTotal">0,00 TND</b></div>
+    <p class="err" id="fErr" role="alert"></p>
+    <div class="row-end">
+      <button class="btn" type="button" id="fCancel">Annuler</button>
+      <button class="btn primary" type="submit" id="fSave">Enregistrer</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- annulation -->
+<dialog id="dlgCancel">
+  <form method="dialog" id="formCancel" novalidate>
+    <h2 id="cTitle">Annuler la réservation</h2>
+    <p class="hint">Le remboursement est de 100 % si la réservation est en attente, 50 % si elle est confirmée.</p>
+    <div class="field"><label for="cPar">Annulée par (id)</label><input id="cPar" type="number" min="1" required></div>
+    <div class="field"><label for="cMotif">Motif</label><input id="cMotif" type="text" placeholder="Empêchement, changement de plan…"></div>
+    <p class="err" id="cErr" role="alert"></p>
+    <div class="row-end">
+      <button class="btn" type="button" id="cBack">Retour</button>
+      <button class="btn danger" type="submit">Annuler la réservation</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- suppression -->
+<dialog id="dlgDel">
+  <form method="dialog" id="formDel">
+    <h2 id="dTitle">Supprimer</h2>
+    <p class="hint">La réservation, son historique et son annulation seront supprimés définitivement.</p>
+    <div class="row-end">
+      <button class="btn" type="button" id="dBack">Garder</button>
+      <button class="btn danger" type="submit">Supprimer</button>
+    </div>
+  </form>
+</dialog>
+
+<div id="toast" role="status"></div>
+
+<script>
+const STATUTS = {
+  EN_ATTENTE:"En attente", CONFIRMEE:"Confirmée", REFUSEE:"Refusée",
+  ANNULEE:"Annulée", TERMINEE:"Terminée"
+};
+const state = { rows:[], status:"ALL", q:"", editId:null, cancelId:null, delId:null, openId:null };
+
+const $ = id => document.getElementById(id);
+const base = () => $("baseUrl").value.trim().replace(/\/+$/,"");
+const acteur = () => Number($("acteur").value) || 1;
+const money = n => (Number(n)||0).toLocaleString("fr-FR",{minimumFractionDigits:2,maximumFractionDigits:2}) + " TND";
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const fmtDate = d => d ? new Date(d).toLocaleString("fr-FR",{dateStyle:"medium",timeStyle:"short"}) : "–";
+
+let toastTimer;
+function toast(msg, bad){
+  const t = $("toast");
+  t.textContent = msg;
+  t.className = "show" + (bad ? " bad" : "");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(()=> t.className = "", 3200);
+}
+
+async function api(path, method="GET", body){
+  const opt = { method, headers:{} };
+  if (body !== undefined){ opt.headers["Content-Type"] = "application/json"; opt.body = JSON.stringify(body); }
+  let res;
+  try { res = await fetch(base() + path, opt); }
+  catch(e){ throw new Error("Service injoignable. Vérifiez qu’il est lancé et que CORS est activé."); }
+  if (!res.ok){
+    let msg = "";
+    try { const j = await res.json(); msg = j.message || ""; } catch(_){}
+    if (!msg){
+      msg = res.status === 409 ? "Cette action n’est pas possible pour le statut actuel."
+          : res.status === 404 ? "Réservation introuvable."
+          : res.status === 400 ? "Données invalides. Vérifiez les champs."
+          : "Erreur " + res.status;
+    }
+    throw new Error(msg);
+  }
+  return res.status === 204 ? null : res.json();
+}
+
+/* chargement */
+async function load(){
+  try{
+    state.rows = await api("/api/reservations");
+    setConn(true);
+  }catch(e){
+    state.rows = [];
+    setConn(false);
+    toast(e.message, true);
+  }
+  render();
+  if (state.openId) openPanel(state.openId, true);
+}
+function setConn(ok){
+  $("dot").className = "dot " + (ok ? "on" : "off");
+  $("stateTxt").textContent = ok ? "Connecté" : "Service injoignable";
+}
+
+/* affichage */
+function filtered(){
+  const q = state.q.toLowerCase();
+  return state.rows
+    .filter(r => state.status === "ALL" || r.statut === state.status)
+    .filter(r => !q || [r.id, r.trajetId, r.passagerId].some(v => String(v).includes(q)))
+    .sort((a,b)=> b.id - a.id);
+}
+function renderTabs(){
+  const counts = { ALL: state.rows.length };
+  Object.keys(STATUTS).forEach(k => counts[k] = state.rows.filter(r => r.statut === k).length);
+  const items = [["ALL","Toutes"], ...Object.entries(STATUTS)];
+  $("tabs").innerHTML = items.map(([k,l]) =>
+    `<button class="tab" data-s="${k}" aria-pressed="${state.status===k}">${l}<span>${counts[k]}</span></button>`
+  ).join("");
+}
+function actionsFor(r){
+  const b = [];
+  if (r.statut === "EN_ATTENTE"){
+    b.push(["confirmer","Confirmer",""], ["refuser","Refuser",""], ["modifier","Modifier",""]);
+  }
+  if (r.statut === "CONFIRMEE") b.push(["terminer","Terminer",""]);
+  if (r.statut === "EN_ATTENTE" || r.statut === "CONFIRMEE") b.push(["annuler","Annuler","danger"]);
+  b.push(["supprimer","Supprimer","danger"]);
+  return b.map(([a,l,c]) => `<button class="btn small ${c}" data-a="${a}" data-id="${r.id}">${l}</button>`).join("");
+}
+function render(){
+  renderTabs();
+  const list = filtered();
+  $("rows").innerHTML = list.map(r => `
+    <tr data-id="${r.id}">
+      <td class="id num">#${r.id}</td>
+      <td class="num">${r.trajetId}</td>
+      <td class="num">${r.passagerId}</td>
+      <td class="num">${r.nbPlaces}</td>
+      <td class="num">${money(r.prixUnitaire)}</td>
+      <td class="num money">${money(r.montantTotal)}</td>
+      <td><span class="chip s-${r.statut}">${STATUTS[r.statut] || esc(r.statut)}</span></td>
+      <td><div class="actions">${actionsFor(r)}</div></td>
+    </tr>`).join("");
+  const empty = $("empty");
+  if (!list.length){
+    empty.hidden = false;
+    empty.innerHTML = state.rows.length
+      ? "<strong>Aucun résultat</strong>Changez le filtre ou la recherche."
+      : "<strong>Aucune réservation</strong>Cliquez sur « Nouvelle réservation » pour créer la première.";
+  } else empty.hidden = true;
+  $("foot").textContent = `${list.length} réservation(s) affichée(s) sur ${state.rows.length}.`;
+}
+
+/* panneau détail */
+function openPanel(id, keep){
+  const r = state.rows.find(x => x.id === Number(id));
+  if (!r){ closePanel(); return; }
+  state.openId = r.id;
+  $("pTitle").textContent = "Réservation #" + r.id;
+  $("pChip").className = "chip s-" + r.statut;
+  $("pChip").textContent = STATUTS[r.statut] || r.statut;
+  const hist = (r.historique || []).slice().sort((a,b)=> new Date(a.date)-new Date(b.date));
+  let html = `<dl>
+    <dt>Trajet</dt><dd>${r.trajetId}</dd>
+    <dt>Passager</dt><dd>${r.passagerId}</dd>
+    <dt>Places</dt><dd>${r.nbPlaces}</dd>
+    <dt>Prix unitaire</dt><dd>${money(r.prixUnitaire)}</dd>
+    <dt>Total</dt><dd>${money(r.montantTotal)}</dd>
+    <dt>Créée le</dt><dd>${fmtDate(r.dateCreation)}</dd>
+  </dl>`;
+  if (r.annulation){
+    const a = r.annulation;
+    const refund = (Number(r.montantTotal) || 0) * (Number(a.pourcentageRemboursement) || 0) / 100;
+    html += `<h3>Annulation</h3><div class="refund">
+      Annulée par l’acteur ${esc(a.annuleePar)} le ${fmtDate(a.date)}.<br>
+      Motif : ${esc(a.motif) || "non précisé"}<br>
+      Remboursement : <b>${a.pourcentageRemboursement} %</b> soit <b>${money(refund)}</b>
+    </div>`;
+  }
+  html += `<h3>Historique des statuts</h3><ul class="hist">` + (hist.length ? hist.map(h => `
+    <li><b>${h.ancienStatut ? (STATUTS[h.ancienStatut]||h.ancienStatut) + " → " : "Création : "}${STATUTS[h.nouveauStatut]||h.nouveauStatut}</b>
+    <small>${fmtDate(h.date)}, par l’acteur ${esc(h.acteurId)}</small></li>`).join("")
+    : "<li>Aucun changement enregistré.</li>") + "</ul>";
+  $("pBody").innerHTML = html;
+  $("panel").classList.add("open");
+  $("panel").setAttribute("aria-hidden","false");
+  $("scrim").classList.add("open");
+}
+function closePanel(){
+  state.openId = null;
+  $("panel").classList.remove("open");
+  $("panel").setAttribute("aria-hidden","true");
+  $("scrim").classList.remove("open");
+}
+
+/* formulaire création / modification */
+function updateTotal(){
+  $("fTotal").textContent = money((Number($("fPlaces").value)||0) * (Number($("fPrix").value)||0));
+}
+function openForm(r){
+  state.editId = r ? r.id : null;
+  $("fTitle").textContent = r ? "Modifier la réservation #" + r.id : "Nouvelle réservation";
+  $("fHint").textContent = r
+    ? "Seuls le nombre de places et le prix peuvent changer, tant que la réservation est en attente."
+    : "La réservation démarre au statut « en attente ».";
+  $("fTrajet").value = r ? r.trajetId : "";
+  $("fPassager").value = r ? r.passagerId : "";
+  $("fPlaces").value = r ? r.nbPlaces : 1;
+  $("fPrix").value = r ? r.prixUnitaire : "";
+  $("fTrajet").disabled = $("fPassager").disabled = !!r;
+  $("fErr").textContent = "";
+  updateTotal();
+  $("dlgForm").showModal();
+}
+$("formRes").addEventListener("submit", async ev => {
+  ev.preventDefault();
+  const body = {
+    trajetId: Number($("fTrajet").value),
+    passagerId: Number($("fPassager").value),
+    nbPlaces: Number($("fPlaces").value),
+    prixUnitaire: Number($("fPrix").value)
+  };
+  if (!body.trajetId || !body.passagerId || body.nbPlaces < 1 || $("fPrix").value === "" || body.prixUnitaire < 0){
+    $("fErr").textContent = "Renseignez le trajet, le passager, au moins 1 place et un prix.";
+    return;
+  }
+  try{
+    if (state.editId){
+      // le service met à jour places et prix ; trajet et passager restent ceux de la réservation
+      const cur = state.rows.find(x => x.id === state.editId);
+      body.trajetId = cur.trajetId; body.passagerId = cur.passagerId;
+      await api("/api/reservations/" + state.editId, "PUT", body);
+      toast("Réservation modifiée");
+    } else {
+      await api("/api/reservations", "POST", body);
+      toast("Réservation créée");
+    }
+    $("dlgForm").close();
+    await load();
+  }catch(e){ $("fErr").textContent = e.message; }
+});
+["fPlaces","fPrix"].forEach(id => $(id).addEventListener("input", updateTotal));
+$("fCancel").onclick = () => $("dlgForm").close();
+
+/* annulation */
+function openCancel(id){
+  state.cancelId = id;
+  $("cTitle").textContent = "Annuler la réservation #" + id;
+  $("cPar").value = acteur();
+  $("cMotif").value = "";
+  $("cErr").textContent = "";
+  $("dlgCancel").showModal();
+}
+$("formCancel").addEventListener("submit", async ev => {
+  ev.preventDefault();
+  const par = Number($("cPar").value);
+  if (!par){ $("cErr").textContent = "Indiquez qui annule la réservation."; return; }
+  try{
+    await api(`/api/reservations/${state.cancelId}/annuler`, "POST", { annuleePar: par, motif: $("cMotif").value.trim() });
+    $("dlgCancel").close();
+    toast("Réservation annulée");
+    await load();
+  }catch(e){ $("cErr").textContent = e.message; }
+});
+$("cBack").onclick = () => $("dlgCancel").close();
+
+/* suppression */
+function openDelete(id){
+  state.delId = id;
+  $("dTitle").textContent = "Supprimer la réservation #" + id;
+  $("dlgDel").showModal();
+}
+$("formDel").addEventListener("submit", async ev => {
+  ev.preventDefault();
+  try{
+    await api("/api/reservations/" + state.delId, "DELETE");
+    $("dlgDel").close();
+    if (state.openId === state.delId) closePanel();
+    toast("Réservation supprimée");
+    await load();
+  }catch(e){ $("dlgDel").close(); toast(e.message, true); }
+});
+$("dBack").onclick = () => $("dlgDel").close();
+
+/* changements de statut */
+async function changeStatus(id, action){
+  const verbs = { confirmer:"confirmée", refuser:"refusée", terminer:"terminée" };
+  try{
+    await api(`/api/reservations/${id}/${action}?acteurId=${acteur()}`, "PATCH");
+    toast("Réservation " + verbs[action]);
+    await load();
+  }catch(e){ toast(e.message, true); }
+}
+
+/* événements */
+$("tabs").addEventListener("click", e => {
+  const t = e.target.closest(".tab"); if (!t) return;
+  state.status = t.dataset.s; render();
+});
+$("q").addEventListener("input", e => { state.q = e.target.value.trim(); render(); });
+$("btnNew").onclick = () => openForm(null);
+$("rows").addEventListener("click", e => {
+  const btn = e.target.closest("button[data-a]");
+  if (btn){
+    e.stopPropagation();
+    const id = Number(btn.dataset.id), a = btn.dataset.a;
+    const r = state.rows.find(x => x.id === id);
+    if (a === "modifier") openForm(r);
+    else if (a === "annuler") openCancel(id);
+    else if (a === "supprimer") openDelete(id);
+    else changeStatus(id, a);
+    return;
+  }
+  const tr = e.target.closest("tr[data-id]");
+  if (tr) openPanel(tr.dataset.id);
+});
+$("pClose").onclick = closePanel;
+$("scrim").onclick = closePanel;
+document.addEventListener("keydown", e => { if (e.key === "Escape" && state.openId) closePanel(); });
+$("baseUrl").addEventListener("change", load);
+
+load();
+</script>
+</body>
+</html>
