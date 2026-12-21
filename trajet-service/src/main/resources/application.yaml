@@ -1,0 +1,71 @@
+spring:
+  application:
+    name: trajet-service
+
+  datasource:
+    url: jdbc:mysql://localhost:3306/trajetdb?createDatabaseIfNotExist=true
+    username: root
+    password:
+
+  jpa:
+    hibernate:
+      ddl-auto: update
+    show-sql: true
+
+  cloud:
+    openfeign:
+      circuitbreaker:
+        enabled: true
+        alphanumeric-ids:
+          enabled: true
+      client:
+        config:
+          default: # tous les clients
+            connectTimeout: 2000
+            readTimeout: 5000
+            loggerLevel: basic
+          reservation-service: # même nom que dans @FeignClient
+            connectTimeout: 2000
+            readTimeout: 3000
+            loggerLevel: full
+
+server:
+  port: 8086
+
+eureka:
+  client:
+    service-url:
+      defaultZone: http://localhost:8761/eureka/
+    register-with-eureka: true
+    fetch-registry: true
+    healthcheck:
+      enabled: true
+  instance:
+    prefer-ip-address: true
+    ip-address: 127.0.0.1
+    instance-id: ${spring.application.name}:${server.port}
+
+resilience4j:
+  timelimiter:
+    configs:
+      default:
+        timeout-duration: 8s
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,loggers
+  endpoint:
+    health:
+      show-details: always
+
+logging:
+  level:
+    tn.esprit.trajet: DEBUG # à remplacer par votre package
+
+info:
+  app:
+    name: trajet-service
+    version: 1.0.0
+    description: Microservice de gestion des trajets
