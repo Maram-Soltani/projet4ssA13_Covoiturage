@@ -3,3 +3,8 @@ https://www.canva.com/design/DAHajMlxcUo/xkrvtCYHlRazBrXBU5a-Kg/edit
 =======
 Documentation/Presentation/contenu.pdf
 >>>>>>> a0cd194 (Ajouter presentation de projet)
+
+*.sqlite
+.env
+.venv/
+__pycache__/
