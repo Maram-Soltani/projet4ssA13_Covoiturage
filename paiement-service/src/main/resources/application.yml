@@ -27,6 +27,9 @@ eureka:
     instance-id: ${spring.application.name}:${server.port}
 
 management:
+  health:
+    rabbit:
+      enabled: false
   endpoints:
     web:
       exposure:

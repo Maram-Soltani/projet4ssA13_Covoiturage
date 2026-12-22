@@ -4,7 +4,9 @@ import com.covoiturage.paiement.dto.*;
 import com.covoiturage.paiement.entity.Retrait;
 import com.covoiturage.paiement.service.RetraitService;
 import jakarta.validation.Valid;
+import com.covoiturage.paiement.messaging.PaiementPublisher;
 import lombok.RequiredArgsConstructor;
+import java.util.Map;
 import org.springframework.http.*;
 import org.springframework.web.bind.annotation.*;
 import java.util.List;
@@ -15,6 +17,7 @@ import java.util.List;
 public class RetraitController {
 
     private final RetraitService service;
+    private final PaiementPublisher publisher;
 
     @PostMapping
     public ResponseEntity<Retrait> demander(@Valid @RequestBody RetraitRequest req) {
@@ -30,7 +33,10 @@ public class RetraitController {
 
     @PatchMapping("/{id}/traitement")
     public Retrait traiter(@PathVariable Long id, @Valid @RequestBody TraitementRequest req) {
-        return service.traiter(id, req.statut());
+        Retrait r = service.traiter(id, req.statut());
+        // Async 3
+        publisher.publier("retrait.traite", Map.of("retraitId", id, "statut", r.getStatut()));
+        return r;
     }
 
     @DeleteMapping("/{id}")

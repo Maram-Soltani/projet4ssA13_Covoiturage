@@ -3,6 +3,8 @@ package com.covoiturage.paiement.service;
 import com.covoiturage.paiement.entity.*;
 import com.covoiturage.paiement.exception.*;
 import com.covoiturage.paiement.repository.*;
+import com.covoiturage.paiement.client.ReservationClient;
+import com.covoiturage.paiement.client.TrajetClient;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -17,9 +19,19 @@ public class RetraitService {
     private final PortefeuilleService portefeuilleService;
     private final PortefeuilleRepository portefeuilleRepo;
     private final RetraitRepository retraitRepo;
+    private final TrajetClient trajetClient;
+    private final ReservationClient reservationClient;
 
     @Transactional
     public Retrait demander(Long conducteurId, BigDecimal montant, String rib) {
+        // Sync 4 (Trajet + Reservation) : au moins un trajet terminé avec une réservation terminée
+        boolean eligible = trajetClient.lister().stream()
+                .filter(t -> conducteurId.equals(t.conducteurId()) && "TERMINE".equals(t.statut()))
+                .anyMatch(t -> reservationClient.parTrajet(t.id()).stream()
+                        .anyMatch(r -> "TERMINEE".equals(r.statut())));
+        if (!eligible)
+            throw new IllegalArgumentException("Aucun trajet terminé pour ce conducteur");
+
         Portefeuille p = portefeuilleService.consulter(conducteurId);
         if (p.getSolde().compareTo(montant) < 0)
             throw new SoldeInsuffisantException("Solde insuffisant pour retirer " + montant);
