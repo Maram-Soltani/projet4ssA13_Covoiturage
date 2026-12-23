@@ -2,12 +2,14 @@ package com.example.commande_service.services;
 
 import com.example.commande_service.clients.MessageClient;
 import com.example.commande_service.clients.ReservationClient;
-import com.example.commande_service.dto.ConversationDto;
-import com.example.commande_service.dto.MessageRequest;
-import lombok.RequiredArgsConstructor;
+import com.example.commande_service.clients.UserClient;
+import com.example.commande_service.dto.*;
 import com.example.commande_service.entities.EtapeTrajet;
+import com.example.commande_service.entities.EvenementTraite;
 import com.example.commande_service.entities.Trajet;
+import com.example.commande_service.repositories.EvenementTraiteRepository;
 import com.example.commande_service.repositories.TrajetRepository;
+import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -20,9 +22,11 @@ import java.util.List;
 public class TrajetService {
 
     private final TrajetRepository trajetRepository;
-    private final ReservationClient reservationClient;   // à ajouter
+    private final ReservationClient reservationClient;
     private final MessageClient messageClient;
-
+    private final UserClient userClient;
+    private final org.springframework.context.ApplicationEventPublisher events;
+    private final EvenementTraiteRepository evenementRepository;
     @Transactional
     public Trajet ajouter(Trajet trajet) {
         trajet.setId(null);
@@ -45,6 +49,12 @@ public class TrajetService {
     @Transactional
     public Trajet modifier(Long id, Trajet data) {
         Trajet t = consulter(id);
+        boolean aDesPassagers = reservationClient.parTrajet(id).stream()
+                .anyMatch(r -> "CONFIRMEE".equals(r.statut()));
+        if (aDesPassagers) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Modification impossible : des passagers sont confirmés");
+        }
         t.setConducteurId(data.getConducteurId());
         t.setVehiculeId(data.getVehiculeId());
         t.setVilleDepart(data.getVilleDepart());
@@ -74,7 +84,12 @@ public class TrajetService {
     }
 
     @Transactional
-    public Trajet publier(Long id) { Trajet t = consulter(id); t.publier(); return t; }
+    public Trajet publier(Long id) {
+        Trajet t = consulter(id);
+        verifierConducteur(t.getConducteurId());
+        t.publier();
+        return t;
+    }
 
     @Transactional
     public Trajet reserver(Long id, int places) { Trajet t = consulter(id); t.reserverPlaces(places); return t; }
@@ -83,13 +98,71 @@ public class TrajetService {
     public Trajet liberer(Long id, int places) { Trajet t = consulter(id); t.libererPlaces(places); return t; }
 
     @Transactional
-    public Trajet demarrer(Long id) { Trajet t = consulter(id); t.demarrer(); return t; }
+    public Trajet demarrer(Long id) {
+        Trajet t = consulter(id);
+        verifierConducteur(t.getConducteurId());   // appel user-service
+
+        boolean aDesPassagers = reservationClient.parTrajet(id).stream()   // appel Réservation
+                .anyMatch(r -> "CONFIRMEE".equals(r.statut()));
+        if (!aDesPassagers) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Aucun passager confirmé");
+        }
+
+        t.demarrer();
+        return t;
+    }
 
     @Transactional
-    public Trajet terminer(Long id) { Trajet t = consulter(id); t.terminer(); return t; }
+
+    public Trajet terminer(Long id) {
+        Trajet t = consulter(id);
+        t.terminer();
+        events.publishEvent(new TrajetTermineEvent(
+                t.getId(), t.getConducteurId(), java.time.LocalDateTime.now()));
+        return t;
+    }
 
     @Transactional
-    public Trajet annuler(Long id) { Trajet t = consulter(id); t.annuler(); return t; }
+    public Trajet annuler(Long id) {
+
+        Trajet t = consulter(id);
+
+        if (!"PLANIFIE".equals(String.valueOf(t.getStatut()))) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Seul un trajet planifié peut être annulé"
+            );
+        }
+
+        verifierConducteur(t.getConducteurId());
+
+        // Récupérer les réservations de ce trajet
+        List<ReservationDto> reservations = reservationClient.parTrajet(id);
+
+        // Annuler chaque réservation
+        for (ReservationDto reservation : reservations) {
+
+            if ("CONFIRMEE".equals(reservation.statut())) {
+
+                AnnulationRequest request = new AnnulationRequest();
+
+                request.setAnnuleePar(t.getConducteurId());
+                request.setMotif("Annulation du trajet par le conducteur");
+                request.setPourcentageRemboursement(100);
+
+                reservationClient.annulerParTrajet(
+                        reservation.id(),
+                        request
+                );
+            }
+        }
+
+        // Annuler le trajet
+        t.annuler();
+
+        return trajetRepository.save(t);
+    }
+
     public Trajet signalerRetard(Long trajetId, int minutes) {
         if (minutes <= 0) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Retard invalide");
@@ -120,5 +193,36 @@ public class TrajetService {
             }
         }
         return enregistre;
+    }
+
+    private void verifierConducteur(Long conducteurId) {
+        if (!userClient.peutConduire(conducteurId).peutConduire()) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Cet utilisateur ne peut pas conduire");
+        }
+    }
+    @Transactional
+    public void appliquerReservation(String type, ReservationEvent e) {
+        String cle = type + ":" + e.reservationId();
+
+        // message déjà traité : on ne fait rien
+        if (evenementRepository.existsById(cle)) {
+            System.out.println("Événement déjà traité : " + cle);
+            return;
+        }
+
+        trajetRepository.findByIdForUpdate(e.trajetId()).ifPresentOrElse(t -> {
+            try {
+                if ("CONFIRMEE".equals(type)) {
+                    t.reserverPlaces(e.nbPlaces());            // prend les places
+                } else if ("CONFIRMEE".equals(e.ancienStatut())) {
+                    t.libererPlaces(e.nbPlaces());             // rend les places
+                }
+                trajetRepository.save(t);
+            } catch (IllegalStateException ex) {
+                System.out.println("Événement ignoré (" + cle + ") : " + ex.getMessage());
+            }
+        }, () -> System.out.println("Trajet introuvable pour " + cle));
+
+        evenementRepository.save(new EvenementTraite(cle));
     }
 }
