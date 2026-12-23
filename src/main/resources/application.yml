@@ -1,11 +1,15 @@
 server:
   port: 8084
+  error:
+    include-message: always
+
 spring:
   application:
     name: message-service
   data:
     mongodb:
       uri: mongodb://localhost:27017/message_db
+
 eureka:
   client:
     service-url:
@@ -14,6 +18,13 @@ eureka:
     prefer-ip-address: true
     ip-address: 100.81.22.94
     instance-id: ${spring.application.name}:${server.port}
+
+resilience4j:
+  timelimiter:
+    configs:
+      default:
+        timeout-duration: 3s
+
 management:
   endpoints:
     web:
@@ -25,6 +36,7 @@ management:
   info:
     env:
       enabled: true
+
 info:
   app:
     name: message-service
