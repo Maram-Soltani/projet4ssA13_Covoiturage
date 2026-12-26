@@ -7,7 +7,7 @@ import org.springframework.context.annotation.Configuration;
 @Configuration
 @org.springframework.scheduling.annotation.EnableScheduling
 public class RabbitConfig {
-    @Bean TopicExchange events() { return new TopicExchange("covoiturage.events"); }
+    @Bean TopicExchange events() { return new TopicExchange("reservation.events"); }
 
     @Bean Queue confirmedQueue() { return new Queue("message.reservation.confirmed"); }
 

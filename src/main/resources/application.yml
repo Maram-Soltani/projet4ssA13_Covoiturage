@@ -10,10 +10,10 @@ spring:
     mongodb:
       uri: mongodb://localhost:27017/message_db
   rabbitmq:
-    host: localhost
+    host: 100.108.134.18
     port: 5672
-    username: guest
-    password: guest
+    username: team
+    password: team
     listener:
       simple:
         default-requeue-rejected: false
@@ -49,5 +49,7 @@ info:
   app:
     name: message-service
     description: Microservice Messagerie
+
 chat:
   archive-delay: 1m
+  admin-user-id: 1
