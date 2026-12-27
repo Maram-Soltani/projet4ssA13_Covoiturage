@@ -70,17 +70,87 @@ public class PortefeuilleService {
     /** Sync 2 (Reservation) : rembourse si la réservation est annulée ou refusée. */
     @Transactional
     public Transaction rembourser(Long reservationId) {
-        var r = reservationClient.consulter(reservationId);
-        if (!"ANNULEE".equals(r.statut()) && !"REFUSEE".equals(r.statut()))
-            throw new IllegalArgumentException("Réservation non annulée : " + r.statut());
 
+        // 1. Vérifier la réservation
+        var r = reservationClient.consulter(reservationId);
+
+        if (!"ANNULEE".equals(r.statut())
+                && !"REFUSEE".equals(r.statut())) {
+            throw new IllegalArgumentException(
+                    "Réservation non annulée : " + r.statut()
+            );
+        }
+
+        // 2. Récupérer le paiement en attente
         Transaction paiement = paiementEnAttente(reservationId);
+
         Portefeuille p = paiement.getPortefeuille();
-        p.setMontantBloque(p.getMontantBloque().subtract(paiement.getMontant()));
-        p.setSolde(p.getSolde().add(paiement.getMontant()));
+
+        BigDecimal montantPaye = paiement.getMontant();
+
+        // 3. Récupérer le montant exact du remboursement
+        if (r.annulation() == null ||
+                r.annulation().montantRembourse() == null) {
+            throw new IllegalArgumentException(
+                    "Montant de remboursement introuvable"
+            );
+        }
+
+        BigDecimal montantRembourse =
+                r.annulation().montantRembourse();
+
+        if (montantRembourse.compareTo(BigDecimal.ZERO) < 0 ||
+                montantRembourse.compareTo(montantPaye) > 0) {
+            throw new IllegalArgumentException(
+                    "Montant de remboursement invalide"
+            );
+        }
+
+        // 4. Libérer le montant bloqué
+        if (p.getMontantBloque().compareTo(montantPaye) < 0) {
+            throw new IllegalStateException(
+                    "Montant bloqué insuffisant"
+            );
+        }
+
+        p.setMontantBloque(
+                p.getMontantBloque().subtract(montantPaye)
+        );
+
+        // 5. Rembourser le passager
+        p.setSolde(
+                p.getSolde().add(montantRembourse)
+        );
+
+        // 6. Marquer le paiement initial comme traité
         paiement.setStatut(StatutTransaction.ECHOUEE);
-        return creerTransaction(p, TypeTransaction.REMBOURSEMENT, paiement.getMontant(),
-                StatutTransaction.VALIDEE, reservationId);
+
+        portefeuilleRepo.save(p);
+        transactionRepo.save(paiement);
+
+        // 7. Enregistrer le remboursement
+        Transaction remboursement = creerTransaction(
+                p,
+                TypeTransaction.REMBOURSEMENT,
+                montantRembourse,
+                StatutTransaction.VALIDEE,
+                reservationId
+        );
+
+        // 8. Enregistrer les frais d'annulation
+        BigDecimal frais = montantPaye.subtract(montantRembourse);
+
+        if (frais.compareTo(BigDecimal.ZERO) > 0) {
+            creerTransaction(
+                    p,
+                    TypeTransaction.FRAIS_ANNULATION,
+                    frais,
+                    StatutTransaction.VALIDEE,
+                    reservationId
+            );
+        }
+
+        return remboursement;
     }
 
     /** Sync 3 (Reservation + Trajet) : paie le conducteur, commission 10 %. */
@@ -126,3 +196,4 @@ public class PortefeuilleService {
         return transactionRepo.save(t);
     }
 }
+
