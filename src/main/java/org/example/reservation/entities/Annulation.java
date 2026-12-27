@@ -27,6 +27,8 @@ public class Annulation {
 
     private int pourcentageRemboursement;     // 0 à 100
 
+
+    private BigDecimal montantRembourse;
     @OneToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "reservation_id")
     @JsonIgnore

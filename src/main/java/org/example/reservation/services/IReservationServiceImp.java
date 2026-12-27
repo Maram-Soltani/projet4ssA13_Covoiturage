@@ -2,23 +2,24 @@ package org.example.reservation.services;
 
 import feign.FeignException;
 import lombok.AllArgsConstructor;
-import org.example.reservation.clients.TrajetClient;
 import org.example.reservation.clients.PaiementClient;
+import org.example.reservation.clients.TrajetClient;
 import org.example.reservation.clients.UtilisateurClient;
-import org.example.reservation.dto.UtilisateurDto;
 import org.example.reservation.dto.AnnulationRequest;
+import org.example.reservation.dto.ReclamationRequest;
 import org.example.reservation.dto.ReservationRequest;
 import org.example.reservation.dto.TrajetDto;
-import java.math.BigDecimal;
-import feign.FeignException;
-import org.springframework.http.HttpStatus;
-import org.springframework.web.server.ResponseStatusException;
-import org.example.reservation.dto.RemboursementRequest;
+import org.example.reservation.dto.UtilisateurDto;
 import org.example.reservation.entities.Annulation;
 import org.example.reservation.entities.HistoriqueStatut;
 import org.example.reservation.entities.Reservation;
 import org.example.reservation.entities.enums.StatutReservation;
+import org.example.reservation.events.ReservationComplaintRequested;
+import org.example.reservation.dto.BlocageRequest;
+import org.example.reservation.events.ReservationConfirmed;
+import org.example.reservation.events.ReservationCreated;
 import org.example.reservation.repositories.ReservationRepository;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -36,7 +37,9 @@ public class IReservationServiceImp implements IReservationService {
     private final TrajetClient trajetClient;
     private final UtilisateurClient utilisateurClient;
     private final PaiementClient paiementClient;
-
+    private final ApplicationEventPublisher events;
+    private final org.springframework.amqp.rabbit.core.RabbitTemplate rabbit;
+    private final ReservationAnnulationTxService annulationTxService;
     @Override
     @Transactional
     public Reservation ajouterReservation(ReservationRequest request) {
@@ -52,7 +55,11 @@ public class IReservationServiceImp implements IReservationService {
         r.setStatut(EN_ATTENTE);
 
         tracer(r, null, EN_ATTENTE, request.passagerId());
-        return reservationRepository.save(r);
+        Reservation saved = reservationRepository.save(r);
+
+
+        events.publishEvent(ReservationCreated.of(saved));   // fonctionnalité 5 (asynchrone)
+        return saved;
     }
 
     @Override
@@ -104,6 +111,7 @@ public class IReservationServiceImp implements IReservationService {
         reservationRepository.delete(consulterReservationById(idReservation));
     }
 
+
     @Override
     @Transactional
     public Reservation confirmerReservation(long idReservation, long acteurId) {
@@ -119,7 +127,7 @@ public class IReservationServiceImp implements IReservationService {
             );
         }
 
-        // 3. Vérifier que l'utilisateur existe et est actif
+        // 3. Vérifier l'utilisateur
         UtilisateurDto utilisateur;
         try {
             utilisateur = utilisateurClient.getUtilisateur(r.getPassagerId());
@@ -129,7 +137,8 @@ public class IReservationServiceImp implements IReservationService {
             );
         } catch (FeignException e) {
             throw new ResponseStatusException(
-                    HttpStatus.SERVICE_UNAVAILABLE, "Service Utilisateur indisponible"
+                    HttpStatus.SERVICE_UNAVAILABLE,
+                    "Service Utilisateur indisponible"
             );
         }
 
@@ -139,10 +148,24 @@ public class IReservationServiceImp implements IReservationService {
             );
         }
 
-        // 4. Vérifier la disponibilité des places
+        // 4. Vérifier la disponibilité
         verifierDisponibilite(r.getTrajetId(), r.getNbPlaces());
 
-        // 5. Réserver les places dans Trajet Service
+        // 5. Bloquer le montant (une seule fois)
+        try {
+            paiementClient.bloquer(new BlocageRequest(
+                    r.getId(),
+                    r.getPassagerId(),
+                    r.getMontantTotal()
+            ));
+        } catch (FeignException e) {
+            throw new ResponseStatusException(
+                    HttpStatus.SERVICE_UNAVAILABLE,
+                    "Impossible de bloquer le montant dans Paiement Service"
+            );
+        }
+
+        // 6. Réserver les places
         try {
             trajetClient.reserverPlaces(r.getTrajetId(), r.getNbPlaces());
         } catch (FeignException e) {
@@ -152,12 +175,18 @@ public class IReservationServiceImp implements IReservationService {
             );
         }
 
-        // 6. Confirmer la réservation
+        // 7. Confirmer
         r.setStatut(CONFIRMEE);
         tracer(r, EN_ATTENTE, CONFIRMEE, acteurId);
 
-        return reservationRepository.save(r);
+        Reservation saved = reservationRepository.save(r);
+
+        events.publishEvent(ReservationConfirmed.of(saved));
+        publier("reservation.confirmed", saved);
+
+        return saved;
     }
+
 
     @Override
     @Transactional
@@ -171,48 +200,74 @@ public class IReservationServiceImp implements IReservationService {
     }
 
     @Override
-    @Transactional
     public Reservation annulerReservation(
             long idReservation,
             AnnulationRequest request) {
 
         Reservation r = consulterReservationById(idReservation);
 
-        if (r.getStatut() != EN_ATTENTE && r.getStatut() != CONFIRMEE) {
+        if (r.getStatut() != EN_ATTENTE
+                && r.getStatut() != CONFIRMEE) {
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT,
                     "Impossible d'annuler une réservation " + r.getStatut()
             );
         }
 
-        // 1. Calcul du pourcentage
-        int pourcentage = (r.getStatut() == EN_ATTENTE) ? 100 : 50;
+        boolean placesReservees = r.getStatut() == CONFIRMEE;
 
-        // 2. Enregistrer l'annulation
-        Annulation a = new Annulation();
-        a.setAnnuleePar(request.annuleePar());
-        a.setMotif(request.motif());
-        a.setPourcentageRemboursement(pourcentage);
-
-        r.setAnnulation(a);
-
-        StatutReservation ancien = r.getStatut();
-        r.setStatut(ANNULEE);
-
-        tracer(r, ancien, ANNULEE, request.annuleePar());
-
-        // 3. Appel au microservice Paiement
-        try {
-            paiementClient.rembourser(r.getId());
-
-        } catch (FeignException e) {
-            throw new ResponseStatusException(
-                    HttpStatus.SERVICE_UNAVAILABLE,
-                    "Erreur lors du remboursement via Paiement Service"
-            );
+        // 1. Libérer les places si réservation confirmée
+        if (placesReservees) {
+            try {
+                trajetClient.libererPlaces(
+                        r.getTrajetId(),
+                        r.getNbPlaces()
+                );
+            } catch (FeignException e) {
+                throw new ResponseStatusException(
+                        HttpStatus.SERVICE_UNAVAILABLE,
+                        "Erreur Trajet Service: HTTP "
+                                + e.status()
+                                + " - "
+                                + e.contentUTF8()
+                );
+            }
         }
 
-        return reservationRepository.save(r);
+        // 2. Enregistrer l'annulation et committer
+        Reservation annulee =
+                annulationTxService.enregistrerAnnulation(
+                        idReservation,
+                        request
+                );
+
+        // 3. Rembourser uniquement si réservation confirmée
+        if (placesReservees) {
+            try {
+                paiementClient.rembourser(idReservation);
+            } catch (FeignException e) {
+                throw new ResponseStatusException(
+                        HttpStatus.SERVICE_UNAVAILABLE,
+                        "Réservation annulée mais remboursement à réessayer"
+                );
+            }
+        }
+
+        return annulee;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public void signalerReclamation(long idReservation, ReclamationRequest request) {
+        Reservation r = consulterReservationById(idReservation);
+        if (request.passagerId() == null || !request.passagerId().equals(r.getPassagerId())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    "Seul le passager de la réservation peut faire une réclamation");
+        }
+        if (request.motif() == null || request.motif().isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Motif obligatoire");
+        }
+        events.publishEvent(ReservationComplaintRequested.of(r, request.motif(), request.description())); // fonctionnalité 7 (asynchrone)
     }
 
     // ---------- méthodes privées ----------
@@ -262,4 +317,22 @@ public class IReservationServiceImp implements IReservationService {
                     "Données de réservation invalides");
         }
     }
+
+    // sends the event only after the booking is really saved
+    private void publier(String cle, Reservation r) {
+        String json = "{\"trajetId\":" + r.getTrajetId() + ",\"passagerId\":" + r.getPassagerId() + "}";
+        org.springframework.transaction.support.TransactionSynchronizationManager.registerSynchronization(
+                new org.springframework.transaction.support.TransactionSynchronization() {
+                    @Override
+                    public void afterCommit() {
+                        try {
+                            rabbit.send("covoiturage.events", cle, new org.springframework.amqp.core.Message(
+                                    json.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+                        } catch (org.springframework.amqp.AmqpException e) {
+                            System.err.println("Event not sent: " + cle + " " + e.getMessage());
+                        }
+                    }
+                });
+    }
+
 }

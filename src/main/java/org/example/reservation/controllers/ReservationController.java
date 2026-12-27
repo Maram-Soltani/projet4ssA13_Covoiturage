@@ -2,6 +2,7 @@ package org.example.reservation.controllers;
 
 import lombok.AllArgsConstructor;
 import org.example.reservation.dto.AnnulationRequest;
+import org.example.reservation.dto.ReclamationRequest;
 import org.example.reservation.dto.ReservationRequest;
 import org.example.reservation.entities.Reservation;
 import org.example.reservation.services.IReservationService;
@@ -68,6 +69,12 @@ public class ReservationController {
     @PostMapping("/{id}/annuler")
     public Reservation annuler(@PathVariable long id, @RequestBody AnnulationRequest request) {
         return reservationService.annulerReservation(id, request);
+    }
+
+    @PostMapping("/{id}/reclamation")
+    public ResponseEntity<Void> reclamer(@PathVariable long id, @RequestBody ReclamationRequest request) {
+        reservationService.signalerReclamation(id, request);
+        return ResponseEntity.accepted().build();
     }
 
     @DeleteMapping("/{id}")

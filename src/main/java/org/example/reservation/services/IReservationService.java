@@ -1,6 +1,7 @@
 package org.example.reservation.services;
 
 import org.example.reservation.dto.AnnulationRequest;
+import org.example.reservation.dto.ReclamationRequest;
 import org.example.reservation.dto.ReservationRequest;
 import org.example.reservation.entities.Reservation;
 
@@ -19,4 +20,9 @@ public interface IReservationService {
     Reservation refuserReservation(long idReservation, long acteurId);
     Reservation terminerReservation(long idReservation, long acteurId);
     Reservation annulerReservation(long idReservation, AnnulationRequest request);
+
+
+    void signalerReclamation(long idReservation, ReclamationRequest request);
+
+
 }

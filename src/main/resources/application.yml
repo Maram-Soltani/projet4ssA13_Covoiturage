@@ -1,0 +1,70 @@
+spring:
+  application:
+    name: reservation-service
+
+  # Database
+  datasource:
+    url: jdbc:mysql://localhost:3306/reservation_db?createDatabaseIfNotExist=true
+    username: root
+    password: ""
+
+  # JPA
+  jpa:
+    hibernate:
+      ddl-auto: update
+    database-platform: org.hibernate.dialect.MariaDBDialect
+
+  # RabbitMQ
+  rabbitmq:
+    host: 100.108.134.18
+    port: 5672
+    username: team
+    password: team
+    listener:
+      simple:
+        default-requeue-rejected: false
+
+  # OpenFeign
+  cloud:
+    openfeign:
+      client:
+        config:
+          default:
+            connect-timeout: 3000
+            read-timeout: 5000
+            logger-level: basic
+
+  # Erreurs (utile pendant le développement)
+  web:
+    error:
+      include-message: always
+
+server:
+  port: 8083
+
+# Eureka Client
+eureka:
+  client:
+    enabled: true
+    register-with-eureka: true
+    fetch-registry: true
+    service-url:
+      defaultZone: http://100.108.134.18:8761/eureka/
+  instance:
+    instance-id: ${spring.application.name}:${server.port}
+    prefer-ip-address: true
+    ip-address: 100.105.127.60
+
+# Actuator
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,env,beans,mappings,loggers
+  endpoint:
+    health:
+      show-details: always
+
+logging:
+  level:
+    org.example.reservation.clients: DEBUG
