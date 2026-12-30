@@ -140,10 +140,11 @@ services:
     networks: [app-net]
 
   user-service:
-    build: ../../user-service-corrige/user-service
+    build: ../user-service
     image: eyabayar/user-service:v1.0
     ports: ["8090:8090"]
     environment:
+      KEYCLOAK_JWK_URI: http://keycloak:8080/realms/covoiturage/protocol/openid-connect/certs
       DATABASE_URL: mysql+pymysql://root:root@user-db:3306/userdb
       HOST: 100.108.134.18
       PORT: 8090

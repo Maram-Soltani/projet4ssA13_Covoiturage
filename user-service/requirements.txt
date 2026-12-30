@@ -1,0 +1,9 @@
+fastapi
+uvicorn[standard]
+sqlalchemy
+pydantic
+py-eureka-client
+pika
+pymysql
+
+pyjwt[crypto]
