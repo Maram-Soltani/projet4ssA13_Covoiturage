@@ -30,21 +30,6 @@ public class ReclamationController {
         return service.create(r);
     }
 
-    // F4 : RECLAMATION PAIEMENT
-    @PostMapping("/paiement")
-    @ResponseStatus(HttpStatus.CREATED)
-    public Reclamation createPaiement(@Valid @RequestBody Reclamation r) {
-
-        if (r.getType() != TypeReclamation.PROBLEME_PAIEMENT) {
-            throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST,
-                    "Le type doit etre PROBLEME_PAIEMENT"
-            );
-        }
-
-        return service.create(r);
-    }
-
     // READ ALL
     @GetMapping
     public List<Reclamation> findAll(
