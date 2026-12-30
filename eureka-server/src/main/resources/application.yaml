@@ -1,0 +1,18 @@
+spring:
+  application:
+    name: eureka-server
+  cloud:
+    service-registry:
+      auto-registration:
+        enabled: false
+server:
+  port: 8761
+eureka:
+  client:
+    register-with-eureka: false
+    fetch-registry: false
+
+    eureka:
+      instance:
+        prefer-ip-address: true
+        ip-address: 100.108.134.18
