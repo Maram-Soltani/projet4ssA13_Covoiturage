@@ -1,6 +1,12 @@
 spring:
   application:
     name: trajet-service
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: http://localhost:8180/realms/covoiturage
+          jwk-set-uri: ${KEYCLOAK_JWKS:http://localhost:8180/realms/covoiturage/protocol/openid-connect/certs}
   rabbitmq:
     host: localhost
     port: 5672
@@ -22,6 +28,10 @@ spring:
     show-sql: true
 
   cloud:
+    circuitbreaker:
+      resilience4j:
+        # garde l'appel Feign dans le même thread, pour transmettre le jeton
+        disable-time-limiter: true
     openfeign:
       circuitbreaker:
         enabled: true

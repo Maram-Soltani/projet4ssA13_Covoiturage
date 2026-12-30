@@ -1,0 +1,184 @@
+x-eureka: &eureka '{"eureka":{"client":{"serviceUrl":{"defaultZone":"http://eureka-server:8761/eureka/,http://eureka-server-2:8761/eureka/"}}}}'
+
+x-trajet-env: &trajet-env
+  KEYCLOAK_JWKS: http://keycloak:8080/realms/covoiturage/protocol/openid-connect/certs
+  SPRING_DATASOURCE_URL: jdbc:mysql://commande-db:3306/trajetdb?createDatabaseIfNotExist=true
+  SPRING_DATASOURCE_USERNAME: root
+  SPRING_DATASOURCE_PASSWORD: root
+  SPRING_RABBITMQ_HOST: rabbitmq
+  SPRING_RABBITMQ_PORT: 5672
+  SPRING_APPLICATION_JSON: *eureka
+  EUREKA_INSTANCE_PREFER_IP_ADDRESS: "true"
+  EUREKA_INSTANCE_IP_ADDRESS: 100.108.134.18
+
+x-trajet-depends: &trajet-depends
+  keycloak: { condition: service_healthy }
+  commande-db: { condition: service_healthy }
+  rabbitmq: { condition: service_healthy }
+  eureka-server: { condition: service_started }
+  eureka-server-2: { condition: service_started }
+
+services:
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.0
+    command: start-dev --import-realm
+    ports: [ "8180:8080" ]
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: admin
+      KC_HOSTNAME: http://localhost:8180
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
+      KC_HEALTH_ENABLED: "true"
+    volumes:
+      - keycloak-data:/opt/keycloak/data
+      - ./keycloak:/opt/keycloak/data/import
+    healthcheck:
+      test: [ "CMD-SHELL", "exec 3<>/dev/tcp/127.0.0.1/9000" ]
+      interval: 10s
+      retries: 30
+    networks: [ app-net ]
+
+  front:
+    build: ./front
+    image: eyabayar/front-covoiturage:v1.0
+    ports: [ "3005:80" ]
+    volumes: [ front-logs:/var/log/nginx ]
+    depends_on: [ api-gateway ]
+    networks: [ app-net ]
+
+  commande-db:
+    image: mariadb:11.4
+    environment:
+      MARIADB_ROOT_PASSWORD: root
+      MARIADB_DATABASE: trajetdb
+    volumes: [commande-db-data:/var/lib/mysql]
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 10s
+      retries: 10
+    networks: [app-net]
+
+  user-db:
+    image: mariadb:11.4
+    environment:
+      MARIADB_ROOT_PASSWORD: root
+      MARIADB_DATABASE: userdb
+    volumes: [user-db-data:/var/lib/mysql]
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 10s
+      retries: 10
+    networks: [app-net]
+
+  rabbitmq:
+    image: rabbitmq:management
+    hostname: rabbitmq
+    ports: ["5672:5672", "15672:15672"]
+    volumes: [rabbitmq-data:/var/lib/rabbitmq]
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      retries: 10
+    networks: [app-net]
+
+  eureka-server:
+    image: eyabayar/eureka-server:v1.0
+    ports: ["8761:8761"]
+    environment:
+      EUREKA_INSTANCE_HOSTNAME: eureka-server
+      EUREKA_CLIENT_REGISTERWITHEUREKA: "true"
+      EUREKA_CLIENT_FETCHREGISTRY: "true"
+      SPRING_APPLICATION_JSON: '{"eureka":{"client":{"serviceUrl":{"defaultZone":"http://eureka-server-2:8761/eureka/"}}}}'
+    volumes: [eureka_logs:/logs]
+    networks: [app-net]
+
+  eureka-server-2:
+    image: eyabayar/eureka-server:v1.0
+    ports: ["8762:8761"]
+    environment:
+      EUREKA_INSTANCE_HOSTNAME: eureka-server-2
+      EUREKA_CLIENT_REGISTERWITHEUREKA: "true"
+      EUREKA_CLIENT_FETCHREGISTRY: "true"
+      SPRING_APPLICATION_JSON: '{"eureka":{"client":{"serviceUrl":{"defaultZone":"http://eureka-server:8761/eureka/"}}}}'
+    volumes: [eureka2_logs:/logs]
+    networks: [app-net]
+
+  api-gateway:
+    image: eyabayar/api-gateway:v1.0
+    ports: ["8085:8085"]
+    environment:
+      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUERURI: http://localhost:8180/realms/covoiturage
+      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWKSETURI: http://keycloak:8080/realms/covoiturage/protocol/openid-connect/certs
+      SPRING_APPLICATION_JSON: *eureka
+    volumes: [gateway_logs:/logs]
+    depends_on:
+      keycloak: { condition: service_healthy }
+      eureka-server: { condition: service_started }
+      eureka-server-2: { condition: service_started }
+    networks: [app-net]
+
+  commande-service:
+    build: .
+    image: eyabayar/commande-service:v1.0
+    ports: ["8086:8086"]
+    environment:
+      <<: *trajet-env
+      EUREKA_INSTANCE_NON_SECURE_PORT: 8086
+    volumes: [commande-data:/data]
+    depends_on: *trajet-depends
+    networks: [app-net]
+
+  commande-service-2:
+    image: eyabayar/commande-service:v1.0
+    ports: ["8088:8086"]
+    environment:
+      <<: *trajet-env
+      EUREKA_INSTANCE_NON_SECURE_PORT: 8088
+      EUREKA_INSTANCE_INSTANCE_ID: trajet-service-2
+    volumes: [commande-data-2:/data]
+    depends_on: *trajet-depends
+    networks: [app-net]
+
+  user-service:
+    build: ../../user-service-corrige/user-service
+    image: eyabayar/user-service:v1.0
+    ports: ["8090:8090"]
+    environment:
+      DATABASE_URL: mysql+pymysql://root:root@user-db:3306/userdb
+      HOST: 100.108.134.18
+      PORT: 8090
+      EUREKA_SERVERS: http://eureka-server:8761/eureka/,http://eureka-server-2:8761/eureka/
+      RABBITMQ_HOST: rabbitmq
+    volumes: [user-data:/data]
+    depends_on:
+      user-db: { condition: service_healthy }
+      rabbitmq: { condition: service_healthy }
+      eureka-server: { condition: service_started }
+      eureka-server-2: { condition: service_started }
+    networks: [app-net]
+
+  phpmyadmin:
+    image: phpmyadmin:latest
+    ports: ["8091:80"]
+    environment:
+      PMA_ARBITRARY: 1
+    volumes: [phpmyadmin-data:/sessions]
+    depends_on: [commande-db, user-db]
+    networks: [app-net]
+
+volumes:
+  commande-db-data:
+  user-db-data:
+  rabbitmq-data:
+  commande-data:
+  commande-data-2:
+  user-data:
+  eureka_logs:
+  eureka2_logs:
+  gateway_logs:
+  phpmyadmin-data:
+  front-logs:
+  keycloak-data:
+
+networks:
+  app-net:

@@ -1,0 +1,295 @@
+<!doctype html>
+<html lang="fr">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>Covoiturage</title>
+    <style>
+        :root{--road:#1f3a4d;--bg:#eef2f4;--card:#fff;--ink:#172026;--sign:#f2b705;--bad:#a4262c}
+        *{box-sizing:border-box}
+        body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Segoe UI",system-ui,sans-serif}
+        header{background:var(--road);color:#fff;padding:20px;border-bottom:6px dashed var(--sign)}
+        h1{margin:0 0 12px;font-size:1.8rem}
+        main{max-width:900px;margin:auto;padding:20px}
+        button{font:inherit;border:1px solid var(--road);background:var(--card);color:var(--road);padding:6px 12px;border-radius:4px;cursor:pointer}
+        button[aria-pressed=true],button.go{background:var(--sign);border-color:var(--sign);color:var(--ink)}
+        form{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:20px}
+        input,select{font:inherit;padding:6px 8px;border:1px solid #9aa9b3;border-radius:4px;min-width:0;flex:1 1 140px}
+        li{background:var(--card);padding:12px 16px;margin-bottom:8px;display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between;border-left:6px solid var(--road)}
+        ul{list-style:none;padding:0}
+        #msg{min-height:1.5em;font-weight:600}
+        #msg.err{color:var(--bad)}
+        .help{background:#fff6d6;border-left:6px solid var(--sign);padding:10px 14px;margin-bottom:16px}
+    </style>
+</head>
+<body>
+<header>
+    <h1>Covoiturage</h1>
+    <button id="tabT" aria-pressed="true">Trajets</button>
+    <button id="tabR" aria-pressed="false">Réservations</button>
+    <button id="tabU" aria-pressed="false">Utilisateurs</button>
+</header>
+<main>
+    <p id="msg" role="status"></p>
+    <section id="secT">
+        <div class="help"><b>Ici, le conducteur gère ses trajets.</b><br>1. Ajoutez un trajet. 2. Dans « Réservations », réservez puis confirmez. 3. Revenez ici : « Démarrer », puis « Terminer ».</div>
+        <form id="fT">
+            <input name="villeDepart" placeholder="Ville de départ" required>
+            <input name="villeArrivee" placeholder="Ville d’arrivée" required>
+            <input name="dateDepart" type="datetime-local" aria-label="Date de départ" required>
+            <select name="conducteurId" class="conducteurs" aria-label="Conducteur" required></select>
+            <input name="placesTotal" type="number" min="1" max="8" placeholder="Places" required>
+            <input name="prixParPlace" type="number" step="0.5" min="0" placeholder="Prix par place" required>
+            <button class="go">Ajouter le trajet</button>
+        </form>
+        <ul id="lT"></ul>
+    </section>
+    <section id="secR" hidden>
+        <div class="help"><b>Ici, le passager réserve une place.</b><br>1. Vérifiez son solde (créez le portefeuille s’il n’existe pas, puis rechargez). 2. Réservez. 3. Cliquez sur « Confirmer » : le prix est bloqué.<br>EN_ATTENTE : à confirmer. CONFIRMEE : place prise. TERMINEE : trajet fini.</div>
+        <h2>Portefeuille du passager</h2>
+        <form id="fP">
+            <select name="uid" class="passagers" aria-label="Passager" required></select>
+            <input name="montant" type="number" min="1" step="0.5" placeholder="Montant à recharger" aria-label="Montant">
+            <button value="voir" class="go">Voir le solde</button>
+            <button value="creer">Créer</button>
+            <button value="recharger">Recharger</button>
+        </form>
+        <p id="solde"></p>
+        <h2>Réserver</h2>
+        <form id="fR">
+            <select name="trajetId" class="planifies" aria-label="Trajet" required></select>
+            <select name="passagerId" class="passagers" aria-label="Passager" required></select>
+            <input name="nbPlaces" type="number" min="1" max="8" placeholder="Places" required>
+            <button class="go">Réserver</button>
+        </form>
+        <ul id="lR"></ul>
+    </section>
+    <section id="secU" hidden>
+        <div class="help"><b>Commencez ici :</b> il faut un conducteur et un passager.</div>
+        <form id="fU">
+            <input name="nom" placeholder="Nom" required>
+            <input name="prenom" placeholder="Prénom" required>
+            <input name="email" type="email" placeholder="E-mail" required>
+            <input name="mot_de_passe" type="password" placeholder="Mot de passe" required>
+            <input name="telephone" placeholder="Téléphone" required>
+            <select name="role" aria-label="Rôle"><option>PASSAGER</option><option>CONDUCTEUR</option></select>
+            <button class="go">Ajouter l’utilisateur</button>
+        </form>
+        <ul id="lU"></ul>
+    </section>
+</main>
+<script src="auth.js"></script>
+
+<script>
+    // Tous les appels passent par la Gateway (relais nginx)
+    const API = "/api";
+    const $ = id => document.getElementById(id);
+
+    function say(text, error) {
+        const aides = [
+            ["Utilisateur introuvable", "Ce passager ou conducteur n’existe pas."],
+            ["Trajet introuvable", "Ce trajet n’existe pas."],
+            ["bloquer le montant", "Le paiement a échoué : vérifiez le portefeuille et que le service Paiement est lancé."],
+            ["passager confirmé", "Confirmez d’abord une réservation pour ce trajet."],
+            ["ne peut pas conduire", "Cet utilisateur n’a pas le droit de conduire."],
+            ["EN_COURS", "Démarrez le trajet avant de le terminer."]
+        ];
+        const aide = error && aides.find(a => text.includes(a[0]));
+        $("msg").textContent = aide ? `${aide[1]} (${text.slice(0, 9).trim()})` : text;
+        $("msg").className = error ? "err" : "";
+    }
+
+    async function api(path, method = "GET", body) {
+        const r = await fetch(API + path, {
+            method,
+            headers: body ? { "Content-Type": "application/json" } : {},
+            body: body ? JSON.stringify(body) : undefined
+        });
+        const text = await r.text();
+        if (!r.ok) throw new Error(`Erreur ${r.status} sur ${method} ${path}. ${text.slice(0, 200)}`);
+        const by = r.headers.get("X-Served-By");
+        return { data: text ? JSON.parse(text) : null, by };
+    }
+
+    function row(list, text, actions) {
+        const li = document.createElement("li");
+        const span = document.createElement("span");
+        span.textContent = text;
+        const box = document.createElement("span");
+        for (const [label, fn] of actions) {
+            const b = document.createElement("button");
+            b.textContent = label;
+            b.onclick = () => run(fn);
+            box.append(b, " ");
+        }
+        li.append(span, box);
+        $(list).append(li);
+    }
+
+    async function run(fn) {
+        try { await fn(); } catch (e) { say(e.message, true); }
+    }
+
+    let noms = {}, routes = {};
+    const nom = id => noms[id] || `n° ${id}`;
+
+    function options(cls, titre, items) {
+        for (const s of document.querySelectorAll("select." + cls)) {
+            const avant = s.value;
+            s.replaceChildren(new Option(titre, ""), ...items.map(([v, t]) => new Option(t, v)));
+            if (items.some(([v]) => String(v) === avant)) s.value = avant;
+        }
+    }
+
+    // remplit les listes déroulantes ; un service absent ne bloque pas la page
+    async function listes() {
+        const lire = p => api(p).then(r => r.data).catch(() => []);
+        const [u, t] = await Promise.all([lire("/users"), lire("/trajets")]);
+        noms = Object.fromEntries(u.map(x => [x.id, `${x.prenom} ${x.nom}`]));
+        routes = Object.fromEntries(t.map(x => [x.id, `${x.villeDepart} → ${x.villeArrivee}`]));
+        const liste = role => u.filter(x => x.role === role).map(x => [x.id, `${nom(x.id)} (n° ${x.id})`]);
+        options("conducteurs", "Choisir le conducteur", liste("CONDUCTEUR"));
+        options("passagers", "Choisir le passager", liste("PASSAGER"));
+        options("planifies", "Choisir le trajet", t.filter(x => x.statut === "PLANIFIE")
+            .map(x => [x.id, `n° ${x.id} : ${routes[x.id]}, ${x.prixParPlace} DT, ${x.placesRestantes} place(s)`]));
+    }
+
+    async function trajets(done) {
+        const { data, by } = await api("/trajets");
+        $("lT").textContent = "";
+        for (const t of data.sort((a, b) => b.id - a.id)) {
+            const act = [];
+            const step = (verb, ok) => async () => {
+                await api(`/trajets/${t.id}/${verb}`, "PUT");
+                await trajets(ok);
+            };
+            if (t.statut === "PLANIFIE") act.push(["Démarrer", step("demarrer", "Trajet démarré.")]);
+            if (t.statut === "EN_COURS") act.push(["Terminer", step("terminer", "Trajet terminé.")]);
+            act.push(["Supprimer", async () => {
+                if (!confirm(`Supprimer le trajet ${t.id} ?`)) return;
+                await api(`/trajets/${t.id}`, "DELETE");
+                await listes();
+                await trajets("Trajet supprimé.");
+            }]);
+            row("lT", `#${t.id} ${t.villeDepart} → ${t.villeArrivee}, ${(t.dateDepart || "").replace("T", " ")}, ${t.placesRestantes}/${t.placesTotal} places, ${t.prixParPlace} DT, conducteur ${nom(t.conducteurId)}, ${t.statut}`, act);
+        }
+        say((done ? done + " " : "") + (by ? "Réponse de l’instance " + by : ""));
+    }
+
+    async function reservations(done) {
+        const { data } = await api("/reservations");
+        $("lR").textContent = "";
+        for (const r of data.sort((a, b) => b.id - a.id)) {
+            const act = [];
+            if (r.statut === "EN_ATTENTE") act.push(["Confirmer", async () => {
+                // l'acteur qui confirme est le conducteur du trajet
+                const t = (await api(`/trajets/${r.trajetId}`)).data;
+                await api(`/reservations/${r.id}/confirmer?acteurId=${t.conducteurId}`, "PATCH");
+                await reservations("Réservation confirmée.");
+            }]);
+            act.push(["Supprimer", async () => {
+                if (!confirm(`Supprimer la réservation ${r.id} ?`)) return;
+                await api(`/reservations/${r.id}`, "DELETE");
+                await reservations("Réservation supprimée.");
+            }]);
+            row("lR", `Réservation #${r.id} : ${nom(r.passagerId)}, trajet ${r.trajetId} ${routes[r.trajetId] || ""}, ${r.nbPlaces} place(s), ${r.montantTotal} DT, ${r.statut}`, act);
+        }
+        say(done || "");
+    }
+
+    async function users(done) {
+        const { data } = await api("/users");
+        $("lU").textContent = "";
+        for (const u of data) {
+            row("lU", `#${u.id} ${u.prenom} ${u.nom}, ${u.email}, ${u.role}`, [
+                ["Peut conduire ?", async () => {
+                    const r = await api(`/users/${u.id}/peut-conduire`);
+                    say(`Utilisateur ${u.id} : ${r.data.peutConduire ? "peut conduire" : "ne peut pas conduire"}.`);
+                }],
+                [u.role === "CONDUCTEUR" ? "Rendre passager" : "Rendre conducteur", async () => {
+                    const { nom, prenom, email, telephone, actif } = u;
+                    const role = u.role === "CONDUCTEUR" ? "PASSAGER" : "CONDUCTEUR";
+                    await api(`/users/${u.id}`, "PUT", { nom, prenom, email, telephone, actif, role });
+                    await users("Rôle modifié.");
+                }],
+                ["Supprimer", async () => {
+                    if (!confirm(`Supprimer l’utilisateur ${u.id} ?`)) return;
+                    await api(`/users/${u.id}`, "DELETE");
+                    await users("Utilisateur supprimé.");
+                }]
+            ]);
+        }
+        say(done || "");
+    }
+
+    $("fT").onsubmit = e => {
+        e.preventDefault();
+        run(async () => {
+            const d = Object.fromEntries(new FormData(e.target));
+            const places = Number(d.placesTotal);
+            await api("/trajets", "POST", {
+                ...d,
+                dateDepart: d.dateDepart + ":00",
+                conducteurId: Number(d.conducteurId),
+                placesTotal: places, placesRestantes: places,
+                prixParPlace: Number(d.prixParPlace),
+                statut: "PLANIFIE", vehiculeId: 1,
+                latDepart: 36.8, lngDepart: 10.18, latArrivee: 34.74, lngArrivee: 10.76
+            });
+            e.target.reset();
+            await listes();
+            await trajets("Trajet ajouté.");
+        });
+    };
+
+    $("fP").onsubmit = e => {
+        e.preventDefault();
+        const action = e.submitter.value;
+        const d = Object.fromEntries(new FormData(e.target));
+        run(async () => {
+            $("solde").textContent = "";
+            if (action === "creer") await api(`/portefeuilles/${d.uid}`, "POST");
+            if (action === "recharger") {
+                if (!d.montant) throw new Error("Saisissez un montant à recharger.");
+                await api(`/portefeuilles/${d.uid}/recharges`, "POST", { montant: Number(d.montant) });
+            }
+            const p = (await api(`/portefeuilles/${d.uid}`)).data;
+            $("solde").textContent = `Passager ${p.utilisateurId} : solde ${p.solde} DT, montant bloqué ${p.montantBloque} DT`;
+            say("");
+        });
+    };
+
+    $("fR").onsubmit = e => {
+        e.preventDefault();
+        run(async () => {
+            const d = Object.fromEntries(new FormData(e.target));
+            await api("/reservations", "POST", {
+                trajetId: Number(d.trajetId), passagerId: Number(d.passagerId), nbPlaces: Number(d.nbPlaces)
+            });
+            e.target.reset();
+            await reservations("Réservation créée.");
+        });
+    };
+
+    $("fU").onsubmit = e => {
+        e.preventDefault();
+        run(async () => {
+            await api("/users", "POST", Object.fromEntries(new FormData(e.target)));
+            e.target.reset();
+            await users("Utilisateur ajouté.");
+        });
+    };
+
+    const pages = { T: trajets, R: reservations, U: users };
+    function show(page) {
+        for (const k in pages) {
+            $("sec" + k).hidden = k !== page;
+            $("tab" + k).setAttribute("aria-pressed", k === page);
+        }
+        run(async () => { await listes(); await pages[page](); });
+    }
+    for (const k in pages) $("tab" + k).onclick = () => show(k);
+    show("T");
+</script>
+</body>
+</html>

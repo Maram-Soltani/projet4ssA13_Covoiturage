@@ -27,6 +27,7 @@ public class TrajetService {
     private final UserClient userClient;
     private final org.springframework.context.ApplicationEventPublisher events;
     private final EvenementTraiteRepository evenementRepository;
+    private final org.springframework.amqp.rabbit.core.RabbitTemplate rabbit;   // ADDED
     @Transactional
     public Trajet ajouter(Trajet trajet) {
         trajet.setId(null);
@@ -119,6 +120,7 @@ public class TrajetService {
         t.terminer();
         events.publishEvent(new TrajetTermineEvent(
                 t.getId(), t.getConducteurId(), java.time.LocalDateTime.now()));
+        prevenirMessagerie(t.getId());   // ADDED
         return t;
     }
 
@@ -224,5 +226,24 @@ public class TrajetService {
         }, () -> System.out.println("Trajet introuvable pour " + cle));
 
         evenementRepository.save(new EvenementTraite(cle));
+    }
+
+    // ADDED : prévient message-service, seulement après l'enregistrement du trajet
+    private void prevenirMessagerie(Long trajetId) {
+        org.springframework.transaction.support.TransactionSynchronizationManager.registerSynchronization(
+                new org.springframework.transaction.support.TransactionSynchronization() {
+                    @Override
+                    public void afterCommit() {
+                        try {
+                            rabbit.send("covoiturage.events", "trajet.finished",
+                                    new org.springframework.amqp.core.Message(
+                                            ("{\"trajetId\":" + trajetId + "}")
+                                                    .getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+                            System.out.println(">>> trajet.finished envoyé : " + trajetId);
+                        } catch (org.springframework.amqp.AmqpException e) {
+                            System.out.println("Événement non envoyé : " + e.getMessage());
+                        }
+                    }
+                });
     }
 }

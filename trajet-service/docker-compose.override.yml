@@ -1,0 +1,106 @@
+x-eureka: &eureka '{"eureka":{"client":{"serviceUrl":{"defaultZone":"http://eureka-server:8761/eureka/,http://eureka-server-2:8761/eureka/"}}}}'
+
+x-trajet-env: &trajet-env
+  SPRING_DATASOURCE_URL: jdbc:mysql://commande-db:3306/trajetdb?createDatabaseIfNotExist=true
+  SPRING_DATASOURCE_USERNAME: root
+  SPRING_DATASOURCE_PASSWORD: root
+  SPRING_RABBITMQ_HOST: rabbitmq
+  SPRING_RABBITMQ_PORT: 5672
+  SPRING_APPLICATION_JSON: *eureka
+  EUREKA_INSTANCE_PREFER_IP_ADDRESS: "true"
+  EUREKA_INSTANCE_IP_ADDRESS: 100.108.134.18
+
+x-trajet-depends: &trajet-depends
+  commande-db: { condition: service_healthy }
+  rabbitmq: { condition: service_healthy }
+  eureka-server: { condition: service_started }
+  eureka-server-2: { condition: service_started }
+
+services:
+  commande-db:
+    image: mariadb:11.4
+    environment:
+      MARIADB_ROOT_PASSWORD: root
+      MARIADB_DATABASE: trajetdb
+    volumes: [commande-db-data:/var/lib/mysql]
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 10s
+      retries: 10
+    networks: [app-net]
+
+  rabbitmq:
+    image: rabbitmq:management
+    hostname: rabbitmq
+    ports: ["5672:5672", "15672:15672"]
+    volumes: [rabbitmq-data:/var/lib/rabbitmq]
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      retries: 10
+    networks: [app-net]
+
+  eureka-server:
+    image: eyabayar/eureka-server:v1.0
+    ports: ["8761:8761"]
+    environment:
+      EUREKA_INSTANCE_HOSTNAME: eureka-server
+      EUREKA_CLIENT_REGISTERWITHEUREKA: "true"
+      EUREKA_CLIENT_FETCHREGISTRY: "true"
+      SPRING_APPLICATION_JSON: '{"eureka":{"client":{"serviceUrl":{"defaultZone":"http://eureka-server-2:8761/eureka/"}}}}'
+    volumes: [eureka_logs:/logs]
+    networks: [app-net]
+
+  eureka-server-2:
+    image: eyabayar/eureka-server:v1.0
+    ports: ["8762:8761"]
+    environment:
+      EUREKA_INSTANCE_HOSTNAME: eureka-server-2
+      EUREKA_CLIENT_REGISTERWITHEUREKA: "true"
+      EUREKA_CLIENT_FETCHREGISTRY: "true"
+      SPRING_APPLICATION_JSON: '{"eureka":{"client":{"serviceUrl":{"defaultZone":"http://eureka-server:8761/eureka/"}}}}'
+    volumes: [eureka2_logs:/logs]
+    networks: [app-net]
+
+  api-gateway:
+    image: eyabayar/api-gateway:v1.0
+    ports: ["8085:8085"]
+    environment:
+      SPRING_APPLICATION_JSON: *eureka
+    volumes: [gateway_logs:/logs]
+    depends_on: [eureka-server, eureka-server-2]
+    networks: [app-net]
+
+  commande-service:
+    build: .
+    image: eyabayar/commande-service:v1.0
+    ports: ["8086:8086"]
+    environment:
+      <<: *trajet-env
+      EUREKA_INSTANCE_NON_SECURE_PORT: 8086
+    volumes: [commande-data:/data]
+    depends_on: *trajet-depends
+    networks: [app-net]
+
+  commande-service-2:
+    image: eyabayar/commande-service:v1.0
+    ports: ["8088:8086"]
+    environment:
+      <<: *trajet-env
+      EUREKA_INSTANCE_NON_SECURE_PORT: 8088
+      EUREKA_INSTANCE_INSTANCE_ID: trajet-service-2
+    volumes: [commande-data-2:/data]
+    depends_on: *trajet-depends
+    networks: [app-net]
+
+volumes:
+  commande-db-data:
+  rabbitmq-data:
+  commande-data:
+  commande-data-2:
+  eureka_logs:
+  eureka2_logs:
+  gateway_logs:
+
+networks:
+  app-net:
