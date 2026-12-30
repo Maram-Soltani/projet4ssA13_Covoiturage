@@ -1,3 +1,4 @@
+
 spring:
   application:
     name: reservation-service
@@ -34,10 +35,17 @@ spring:
             read-timeout: 5000
             logger-level: basic
 
-  # Erreurs (utile pendant le développement)
+  # Erreurs
   web:
     error:
       include-message: always
+
+  # Security - Keycloak
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: http://100.108.134.18:8180/realms/covoiturage
 
 server:
   port: 8083
