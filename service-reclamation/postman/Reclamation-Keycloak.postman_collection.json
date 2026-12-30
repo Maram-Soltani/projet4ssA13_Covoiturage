@@ -1,0 +1,104 @@
+{
+  "info": {
+    "name": "Reclamation Keycloak",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{token}}",
+        "type": "string"
+      }
+    ]
+  },
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "pm.sendRequest({",
+          "  url: \"http://100.108.134.18:8180/realms/covoiturage/protocol/openid-connect/token\",",
+          "  method: \"POST\",",
+          "  body: { mode: \"urlencoded\", urlencoded: [",
+          "    { key: \"grant_type\", value: \"password\" },",
+          "    { key: \"client_id\", value: \"test-client\" },",
+          "    { key: \"username\", value: \"eya\" },",
+          "    { key: \"password\", value: \"1234\" }",
+          "  ]}",
+          "}, (err, res) => { pm.collectionVariables.set(\"token\", res.json().access_token); });"
+        ]
+      }
+    }
+  ],
+  "item": [
+    {
+      "name": "f1 conducteur",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "http://localhost:8087/api/reclamations/conducteur",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"titre\": \"Test reputation conducteur\",\n  \"description\": \"Comportement incorrect du conducteur\",\n  \"type\": \"COMPORTEMENT_CONDUCTEUR\",\n  \"utilisateurId\": 3,\n  \"conducteurId\": 1\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "f2 trajet",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "http://localhost:8087/api/reclamations/trajet",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"titre\": \"Test F2\",\n  \"description\": \"Verification reclamation trajet\",\n  \"type\": \"PROBLEME_TRAJET\",\n  \"utilisateurId\": 3,\n  \"conducteurId\": 1,\n  \"trajetId\": 1,\n  \"reservationId\": 17,\n  \"prioritaire\": false\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "f3 reservation",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "http://localhost:8087/api/reclamations/reservation",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"titre\": \"Probleme reservation\",\n  \"description\": \"Probleme avec ma reservation terminee\",\n  \"type\": \"PROBLEME_RESERVATION\",\n  \"utilisateurId\": 3,\n  \"conducteurId\": 1,\n  \"trajetId\": 1,\n  \"reservationId\": 17,\n  \"prioritaire\": false\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    }
+  ]
+}

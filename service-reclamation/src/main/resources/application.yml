@@ -1,0 +1,79 @@
+﻿server:
+  port: 8088
+  error:
+    include-message: always
+  forward-headers-strategy: framework
+
+spring:
+  application:
+    name: reclamation-service
+
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: ${KEYCLOAK_ISSUER_URI:http://localhost:8180/realms/covoiturage}
+          jwk-set-uri: ${KEYCLOAK_JWK_URI:http://100.108.134.18:8180/realms/covoiturage/protocol/openid-connect/certs}
+
+  # RabbitMQ partagé : PC Eyaba
+  rabbitmq:
+    host: ${RABBITMQ_HOST:100.108.134.18}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USERNAME:team}
+    password: ${RABBITMQ_PASSWORD:team}
+    virtual-host: /
+    listener:
+      simple:
+        default-requeue-rejected: false
+
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:mysql://localhost:3307/reclamation_db?createDatabaseIfNotExist=true&useSSL=false&serverTimezone=UTC}
+    username: ${SPRING_DATASOURCE_USERNAME:root}
+    password: ${SPRING_DATASOURCE_PASSWORD:}
+
+  jpa:
+    hibernate:
+      ddl-auto: update
+    show-sql: true
+    open-in-view: false
+    properties:
+      hibernate:
+        format_sql: true
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      show-details: always
+
+springdoc:
+  api-docs:
+    enabled: true
+  swagger-ui:
+    enabled: true
+    path: /swagger-ui.html
+
+eureka:
+  client:
+    register-with-eureka: true
+    fetch-registry: true
+    service-url:
+      defaultZone: ${EUREKA_SERVER_URL:http://100.108.134.18:8761/eureka/}
+
+  instance:
+    prefer-ip-address: ${EUREKA_PREFER_IP:true}
+    ip-address: ${EUREKA_INSTANCE_IP:100.72.217.96}
+    instance-id: "${spring.application.name}:${server.port}"
+    lease-renewal-interval-in-seconds: 10
+    lease-expiration-duration-in-seconds: 30
+
+services:
+  trajet: TRAJET-SERVICE
+  utilisateur: USER-SERVICE
+  utilisateur-url: http://100.108.134.18:8090
+  reservation: reservation-service
+reclamation:
+  resultats-remboursables: REMBOURSEMENT
