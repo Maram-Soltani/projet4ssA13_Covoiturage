@@ -1,0 +1,53 @@
+# Solo test of the Message service: Mongo + RabbitMQ + the service.
+# The team compose will reuse the same pieces (same network name, same volumes idea).
+services:
+  message-mongo:
+    image: mongo:7
+    ports:
+      - "127.0.0.1:27018:27017"
+    volumes:
+      - message-mongo-data:/data/db
+    networks: [covoiturage-net]
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  rabbitmq:
+    image: rabbitmq:3-management
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+    ports:
+      - "127.0.0.1:15673:15672"
+    networks: [covoiturage-net]
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+
+  message-service:
+    build: .
+    image: ${DOCKERHUB_USER:-local}/message-service:1.0
+    ports:
+      - "8084:8084"
+    environment:
+      SPRING_PROFILES_ACTIVE: docker
+      EUREKA_CLIENT_ENABLED: "false"   # solo test only: remove this line in the team compose
+    volumes:
+      - message-logs:/app/logs
+    networks: [covoiturage-net]
+    depends_on:
+      message-mongo:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+networks:
+  covoiturage-net: {}
+
+volumes:
+  message-mongo-data:
+  rabbitmq-data:
+  message-logs:

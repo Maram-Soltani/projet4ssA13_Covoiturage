@@ -8,6 +8,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.util.List;
+
 @RestController
 @RequestMapping("/api/blocages") @RequiredArgsConstructor
 public class BlocageController {
@@ -29,5 +31,20 @@ public class BlocageController {
         b.setBloqueurId(from);
         b.setBloqueId(to);
         return blocages.save(b);
+    }
+
+    /** Liste des personnes que {bloqueurId} a bloquées. */
+    @GetMapping
+    public List<Blocage> list(@RequestParam String bloqueurId) {
+        return blocages.findByBloqueurId(bloqueurId);
+    }
+
+    /** Débloquer : DELETE /api/blocages?bloqueurId=1&bloqueId=2 */
+    @DeleteMapping
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void unblock(@RequestParam String bloqueurId, @RequestParam String bloqueId) {
+        Blocage b = blocages.findByBloqueurIdAndBloqueId(bloqueurId, bloqueId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Blocage introuvable"));
+        blocages.delete(b);
     }
 }
