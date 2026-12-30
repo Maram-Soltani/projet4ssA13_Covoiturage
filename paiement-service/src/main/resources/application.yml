@@ -12,6 +12,11 @@ spring:
     hibernate:
       ddl-auto: update
     show-sql: true
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: ${KEYCLOAK_ISSUER_URI:http://localhost:8080/realms/covoiturage}
 
 eureka:
   client:
@@ -45,4 +50,4 @@ info:
   app:
     name: Microservice Paiement
     description: Portefeuille, transactions et retraits
-    version: 0.0.1
+    version:
