@@ -1,0 +1,513 @@
+{
+  "info": {
+    "name": "Reclamation Service",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "base",
+      "value": "http://localhost:8083"
+    },
+    {
+      "key": "reclamationId",
+      "value": ""
+    },
+    {
+      "key": "reponseId",
+      "value": ""
+    },
+    {
+      "key": "decisionId",
+      "value": ""
+    },
+    {
+      "key": "suiviId",
+      "value": ""
+    },
+    {
+      "key": "tempReclamationId",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "Reclamation",
+      "item": [
+        {
+          "name": "POST - Creer reclamation",
+          "request": {
+            "method": "POST",
+            "url": "{{base}}/api/reclamations",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"titre\": \"Retard du chauffeur\",\n  \"description\": \"Le chauffeur est arrive 40 minutes en retard\",\n  \"type\": \"RETARD\",\n  \"utilisateurId\": 1,\n  \"trajetId\": 5,\n  \"reservationId\": 9\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"201 Created\", () => pm.response.to.have.status(201));",
+                  "const j = pm.response.json();",
+                  "pm.test(\"statut = OUVERTE\", () => pm.expect(j.statut).to.eql(\"OUVERTE\"));",
+                  "pm.collectionVariables.set(\"reclamationId\", j.idReclamation);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET - Toutes les reclamations",
+          "request": {
+            "method": "GET",
+            "url": "{{base}}/api/reclamations"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200 OK\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"tableau\", () => pm.expect(pm.response.json()).to.be.an(\"array\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET - Reclamation par id",
+          "request": {
+            "method": "GET",
+            "url": "{{base}}/api/reclamations/{{reclamationId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200 OK\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"bon id\", () => pm.expect(pm.response.json().idReclamation).to.eql(Number(pm.collectionVariables.get(\"reclamationId\"))));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "PUT - Modifier reclamation",
+          "request": {
+            "method": "PUT",
+            "url": "{{base}}/api/reclamations/{{reclamationId}}",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"titre\": \"Retard important\",\n  \"description\": \"Retard de 1h finalement\",\n  \"type\": \"RETARD\",\n  \"utilisateurId\": 1,\n  \"trajetId\": 5,\n  \"reservationId\": 9\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200 OK\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"titre modifie\", () => pm.expect(pm.response.json().titre).to.eql(\"Retard important\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "DELETE - Supprimer reclamation",
+          "request": {
+            "method": "DELETE",
+            "url": "{{base}}/api/reclamations/{{tempReclamationId}}"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Cree une reclamation temporaire pour la supprimer (la principale reste pour les autres dossiers)",
+                  "const base = pm.collectionVariables.get(\"base\");",
+                  "pm.sendRequest({",
+                  "  url: base + \"/api/reclamations\",",
+                  "  method: \"POST\",",
+                  "  header: { \"Content-Type\": \"application/json\" },",
+                  "  body: { mode: \"raw\", raw: JSON.stringify({ titre: \"A supprimer\", description: \"Reclamation temporaire\", type: \"AUTRE\", utilisateurId: 1, trajetId: 1, reservationId: 1 }) }",
+                  "}, (err, res) => { pm.collectionVariables.set(\"tempReclamationId\", res.json().idReclamation); });"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"204 No Content\", () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Reponse",
+      "item": [
+        {
+          "name": "POST - Ajouter reponse",
+          "request": {
+            "method": "POST",
+            "url": "{{base}}/api/reclamations/{{reclamationId}}/reponses",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"contenu\": \"Nous avons contacte le chauffeur.\",\n  \"auteurId\": 2\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"201 Created\", () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set(\"reponseId\", pm.response.json().idReponse);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET - Toutes les reponses",
+          "request": {
+            "method": "GET",
+            "url": "{{base}}/api/reponses"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200 OK\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"tableau\", () => pm.expect(pm.response.json()).to.be.an(\"array\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "PUT - Modifier reponse",
+          "request": {
+            "method": "PUT",
+            "url": "{{base}}/api/reponses/{{reponseId}}",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"contenu\": \"Reponse modifiee\",\n  \"auteurId\": 2\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200 OK\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"contenu modifie\", () => pm.expect(pm.response.json().contenu).to.eql(\"Reponse modifiee\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "DELETE - Supprimer reponse",
+          "request": {
+            "method": "DELETE",
+            "url": "{{base}}/api/reponses/{{reponseId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"204 No Content\", () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Decision",
+      "item": [
+        {
+          "name": "POST - Ajouter decision",
+          "request": {
+            "method": "POST",
+            "url": "{{base}}/api/reclamations/{{reclamationId}}/decision",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"description\": \"Remboursement accorde\",\n  \"resultat\": \"REMBOURSEMENT\",\n  \"responsableId\": 2\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"201 Created\", () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set(\"decisionId\", pm.response.json().idDecision);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET - Toutes les decisions",
+          "request": {
+            "method": "GET",
+            "url": "{{base}}/api/decisions"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200 OK\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"tableau\", () => pm.expect(pm.response.json()).to.be.an(\"array\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "PUT - Modifier decision",
+          "request": {
+            "method": "PUT",
+            "url": "{{base}}/api/decisions/{{decisionId}}",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"description\": \"Decision modifiee\",\n  \"resultat\": \"ACCEPTEE\",\n  \"responsableId\": 2\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200 OK\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"resultat = ACCEPTEE\", () => pm.expect(pm.response.json().resultat).to.eql(\"ACCEPTEE\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "DELETE - Supprimer decision",
+          "request": {
+            "method": "DELETE",
+            "url": "{{base}}/api/decisions/{{decisionId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"204 No Content\", () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "SuiviReclamation",
+      "item": [
+        {
+          "name": "POST - Ajouter suivi",
+          "request": {
+            "method": "POST",
+            "url": "{{base}}/api/reclamations/{{reclamationId}}/suivis",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"ancienStatut\": \"EN_COURS\",\n  \"nouveauStatut\": \"EN_ATTENTE\",\n  \"commentaire\": \"Suivi manuel\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"201 Created\", () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set(\"suiviId\", pm.response.json().idSuivi);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET - Tous les suivis",
+          "request": {
+            "method": "GET",
+            "url": "{{base}}/api/suivis"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200 OK\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"tableau\", () => pm.expect(pm.response.json()).to.be.an(\"array\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "PUT - Modifier suivi",
+          "request": {
+            "method": "PUT",
+            "url": "{{base}}/api/suivis/{{suiviId}}",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"ancienStatut\": \"EN_COURS\",\n  \"nouveauStatut\": \"EN_ATTENTE\",\n  \"commentaire\": \"Suivi modifie\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200 OK\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"commentaire modifie\", () => pm.expect(pm.response.json().commentaire).to.eql(\"Suivi modifie\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "DELETE - Supprimer suivi",
+          "request": {
+            "method": "DELETE",
+            "url": "{{base}}/api/suivis/{{suiviId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"204 No Content\", () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Actuator",
+      "item": [
+        {
+          "name": "GET - health",
+          "request": {
+            "method": "GET",
+            "url": "{{base}}/actuator/health"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200 OK\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"status UP\", () => pm.expect(pm.response.json().status).to.eql(\"UP\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET - metrics",
+          "request": {
+            "method": "GET",
+            "url": "{{base}}/actuator/metrics"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200 OK\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
