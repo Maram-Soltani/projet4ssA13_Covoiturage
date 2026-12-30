@@ -1,0 +1,34 @@
+# Paste under "services:" in the team docker-compose.yml
+  message-mongo:
+    image: mongo:7
+    volumes: [message-mongo-data:/data/db]
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 10s
+      retries: 10
+    networks: [app-net]
+
+  message-service:
+    image: said21/message-service:1.1
+    ports: ["8084:8084"]
+    environment:
+      SPRING_PROFILES_ACTIVE: docker
+      MONGODB_URI: mongodb://message-mongo:27017/message_db
+      RABBITMQ_HOST: rabbitmq
+      SPRING_RABBITMQ_USERNAME: guest
+      SPRING_RABBITMQ_PASSWORD: guest
+      EUREKA_URL: http://eureka-server:8761/eureka/,http://eureka-server-2:8761/eureka/
+      EUREKA_HOSTNAME: message-service
+      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWKSETURI: http://keycloak:8080/realms/covoiturage/protocol/openid-connect/certs
+    volumes: [message-logs:/app/logs]
+    depends_on:
+      keycloak: { condition: service_healthy }
+      message-mongo: { condition: service_healthy }
+      rabbitmq: { condition: service_healthy }
+      eureka-server: { condition: service_started }
+      eureka-server-2: { condition: service_started }
+    networks: [app-net]
+
+# Add under "volumes:"
+#   message-mongo-data:
+#   message-logs:

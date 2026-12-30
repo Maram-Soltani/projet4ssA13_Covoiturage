@@ -26,4 +26,16 @@ public class RabbitConfig {
     @Bean Binding finishedBinding() {
         return BindingBuilder.bind(finishedQueue()).to(events()).with("trajet.finished");
     }
+
+    // Trajet, Reservation and Reclamation also publish on covoiturage.events
+    @Bean TopicExchange covoiturageEvents() { return new TopicExchange("covoiturage.events"); }
+    @Bean Binding confirmedCovoiturageBinding() {
+        return BindingBuilder.bind(confirmedQueue()).to(covoiturageEvents()).with("reservation.confirmed");
+    }
+    @Bean Binding cancelledCovoiturageBinding() {
+        return BindingBuilder.bind(cancelledQueue()).to(covoiturageEvents()).with("reservation.cancelled");
+    }
+    @Bean Binding finishedCovoiturageBinding() {
+        return BindingBuilder.bind(finishedQueue()).to(covoiturageEvents()).with("trajet.finished");
+    }
 }

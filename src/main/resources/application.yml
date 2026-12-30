@@ -9,6 +9,12 @@ spring:
   data:
     mongodb:
       uri: mongodb://localhost:27017/message_db
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: http://localhost:8180/realms/covoiturage
+          jwk-set-uri: http://localhost:8180/realms/covoiturage/protocol/openid-connect/certs
   rabbitmq:
     host: 100.108.134.18
     port: 5672
