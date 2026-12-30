@@ -264,6 +264,33 @@ services:
       eureka-server-2: { condition: service_started }
     networks: [ app-net ]
 
+  db-message:
+    image: mongo:7
+    volumes: [ message-data:/data/db ]
+    healthcheck:
+      test: [ "CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok" ]
+      interval: 10s
+      retries: 10
+    networks: [ app-net ]
+
+  message:
+    build: ../message-service
+    image: message-service:1.0
+    ports: [ "8084:8084" ]
+    environment:
+      SPRING_DATA_MONGODB_URI: mongodb://db-message:27017/message_db
+      SPRING_RABBITMQ_HOST: rabbitmq
+      SPRING_RABBITMQ_USERNAME: guest
+      SPRING_RABBITMQ_PASSWORD: guest
+      SPRING_APPLICATION_JSON: *eureka
+      EUREKA_INSTANCE_IP_ADDRESS: 100.108.134.18
+    depends_on:
+      db-message: { condition: service_healthy }
+      rabbitmq: { condition: service_healthy }
+      eureka-server: { condition: service_started }
+      eureka-server-2: { condition: service_started }
+    networks: [ app-net ]
+
   phpmyadmin:
     image: phpmyadmin:latest
     ports: ["8091:80"]
@@ -288,6 +315,7 @@ volumes:
   keycloak-data:
   paiement-data:
   reservation-data:
+  message-data:
   reclamation-data:
 
 networks:
