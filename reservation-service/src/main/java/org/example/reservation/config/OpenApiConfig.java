@@ -16,7 +16,7 @@ public class OpenApiConfig {
     @Bean
     public OpenAPI openAPI() {
         return new OpenAPI()
-                .servers(List.of(new Server().url("/resrvation-service")))
+                .servers(List.of(new Server().url("/")))
                 .components(new Components().addSecuritySchemes("bearer",
                         new SecurityScheme()
                                 .type(SecurityScheme.Type.HTTP)

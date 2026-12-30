@@ -228,6 +228,42 @@ services:
       eureka-server-2: { condition: service_started }
     networks: [ app-net ]
 
+  db-reservation:
+    image: mysql:8.4
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+      MYSQL_DATABASE: reservation_db
+    volumes: [ reservation-data:/var/lib/mysql ]
+    healthcheck:
+      test: [ "CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -proot --silent" ]
+      interval: 10s
+      retries: 20
+    networks: [ app-net ]
+
+  reservation:
+    build: ../reservation-service
+    image: reservation-service:1.0
+    ports: [ "8083:8083" ]
+    environment:
+      SPRING_DATASOURCE_URL: "jdbc:mysql://db-reservation:3306/reservation_db?useSSL=false&allowPublicKeyRetrieval=true"
+      SPRING_DATASOURCE_USERNAME: root
+      SPRING_DATASOURCE_PASSWORD: root
+      SPRING_JPA_DATABASE_PLATFORM: org.hibernate.dialect.MySQLDialect
+      SPRING_RABBITMQ_HOST: rabbitmq
+      SPRING_RABBITMQ_USERNAME: guest
+      SPRING_RABBITMQ_PASSWORD: guest
+      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI: http://localhost:8180/realms/covoiturage
+      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI: http://keycloak:8080/realms/covoiturage/protocol/openid-connect/certs
+      SPRING_APPLICATION_JSON: *eureka
+      EUREKA_INSTANCE_IP_ADDRESS: 100.108.134.18
+    depends_on:
+      db-reservation: { condition: service_healthy }
+      rabbitmq: { condition: service_healthy }
+      keycloak: { condition: service_healthy }
+      eureka-server: { condition: service_started }
+      eureka-server-2: { condition: service_started }
+    networks: [ app-net ]
+
   phpmyadmin:
     image: phpmyadmin:latest
     ports: ["8091:80"]
@@ -251,6 +287,7 @@ volumes:
   front-logs:
   keycloak-data:
   paiement-data:
+  reservation-data:
   reclamation-data:
 
 networks:
