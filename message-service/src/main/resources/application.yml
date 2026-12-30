@@ -1,0 +1,55 @@
+server:
+  port: 8084
+  error:
+    include-message: always
+
+spring:
+  application:
+    name: message-service
+  data:
+    mongodb:
+      uri: mongodb://localhost:27017/message_db
+  rabbitmq:
+    host: 100.108.134.18
+    port: 5672
+    username: team
+    password: team
+    listener:
+      simple:
+        default-requeue-rejected: false
+
+eureka:
+  client:
+    service-url:
+      defaultZone: http://100.108.134.18:8761/eureka/
+  instance:
+    prefer-ip-address: true
+    ip-address: 100.81.22.94
+    instance-id: ${spring.application.name}:${server.port}
+
+resilience4j:
+  timelimiter:
+    configs:
+      default:
+        timeout-duration: 3s
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,env,beans,mappings,loggers
+  endpoint:
+    health:
+      show-details: always
+  info:
+    env:
+      enabled: true
+
+info:
+  app:
+    name: message-service
+    description: Microservice Messagerie
+
+chat:
+  archive-delay: 1m
+  admin-user-id: 1

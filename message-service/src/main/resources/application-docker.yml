@@ -1,0 +1,22 @@
+# Used only inside containers (SPRING_PROFILES_ACTIVE=docker).
+# Your normal application.yml (IntelliJ + Tailscale) stays unchanged.
+spring:
+  data:
+    mongodb:
+      uri: ${MONGODB_URI:mongodb://message-mongo:27017/message_db}
+  rabbitmq:
+    host: ${RABBITMQ_HOST:rabbitmq}
+eureka:
+  client:
+    service-url:
+      defaultZone: ${EUREKA_URL:http://eureka-1:8761/eureka/}
+  instance:
+    prefer-ip-address: false
+    hostname: ${EUREKA_HOSTNAME:message-service}
+    # the hostname is part of the id, so 2 containers on port 8084 do not overwrite each other in Eureka
+    instance-id: ${spring.application.name}:${eureka.instance.hostname}:${server.port}
+logging:
+  file:
+    path: /app/logs
+chat:
+  archive-delay: 48h
