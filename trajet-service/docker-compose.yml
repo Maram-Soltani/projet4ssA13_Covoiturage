@@ -194,6 +194,40 @@ services:
       eureka-server: { condition: service_started }
     networks: [app-net]
 
+  db-paiement:
+    image: mysql:8.0
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+      MYSQL_DATABASE: db_payment
+    volumes: [ paiement-data:/var/lib/mysql ]
+    healthcheck:
+      test: [ "CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -proot --silent" ]
+      interval: 10s
+      retries: 10
+    networks: [ app-net ]
+
+  paiement:
+    build: ../paiement-service
+    image: paiement-service:1.0
+    ports: [ "8089:8089" ]
+    environment:
+      SERVER_PORT: 8089
+      KEYCLOAK_ISSUER_URI: http://localhost:8180/realms/covoiturage
+      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI: http://keycloak:8080/realms/covoiturage/protocol/openid-connect/certs
+      SPRING_DATASOURCE_URL: "jdbc:mysql://db-paiement:3306/db_payment?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC"
+      SPRING_DATASOURCE_USERNAME: root
+      SPRING_DATASOURCE_PASSWORD: root
+      SPRING_RABBITMQ_HOST: rabbitmq
+      SPRING_APPLICATION_JSON: *eureka
+      EUREKA_INSTANCE_IP_ADDRESS: 100.108.134.18
+    depends_on:
+      db-paiement: { condition: service_healthy }
+      rabbitmq: { condition: service_healthy }
+      keycloak: { condition: service_healthy }
+      eureka-server: { condition: service_started }
+      eureka-server-2: { condition: service_started }
+    networks: [ app-net ]
+
   phpmyadmin:
     image: phpmyadmin:latest
     ports: ["8091:80"]
@@ -216,6 +250,7 @@ volumes:
   phpmyadmin-data:
   front-logs:
   keycloak-data:
+  paiement-data:
   reclamation-data:
 
 networks:
